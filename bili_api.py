@@ -429,7 +429,7 @@ class BiliAPI:
             return f"{owner} 等{len(names)}位UP主"
         return "、".join(names[:3]) + (f" 等{len(names)}人" if len(names) > 3 else "")
 
-    def get_video_info(self, bvid, get_info_data=False):
+    def get_video_info(self, bvid, get_info_data=False, return_raw_on_error=False):
         url = "https://api.bilibili.com/x/web-interface/wbi/view"
         params = {"bvid": bvid}
         try:
@@ -438,7 +438,9 @@ class BiliAPI:
             data = resp.json()
             if data.get("code") != 0:
                 print(f"[视频信息] 获取失败 code:{data.get('code')} msg:{data.get('message')} resp:{getattr(resp, 'text', '')} params:{signed}")
-                return None
+                # 可用性检查需要区分「失效/无权」（明确 code）与「网络异常」（None）——
+                # 传 return_raw_on_error=True 时把原始响应交还调用方自行判定。
+                return data if return_raw_on_error else None
             if get_info_data:
                 return data
             return data
@@ -621,6 +623,91 @@ class BiliAPI:
             futures = [executor.submit(process_one, item) for item in video_list]
             for future in concurrent.futures.as_completed(futures):
                 pass
+
+    # ========== 入队前可用性检查 ==========
+    def check_videos_availability(self, video_list, max_workers=6):
+        """并发检查视频列表里是否存在「当前账号无权获取 / 已失效」的视频。
+
+        判定依据来自 WBI 视频信息接口（x/web-interface/wbi/view）：
+
+        - 明确失效 / 无权（code≠0）：如 -404 稿件不存在、62002 稿件不可见、
+          62012 仅大会员可见、62013 仅 UP 主自见 等 → 判定为问题视频。
+        - 付费 / 充电专属：data.is_chargeable_season / is_upower_exclusive /
+          rights.pay / rights.arc_pay / rights.ugc_pay / rights.ugc_pay_preview
+          任一为真 → 判定为「需付费 / 大会员」。
+        - 请求异常（网络抖动、风控超时，返回 None）：**保守放行**，不误伤。
+
+        Args:
+            video_list: list[dict]，每项含 url / title，可选 bvid。
+            max_workers: 并发数。
+
+        Returns:
+            list[dict]: 问题视频列表，每项 {index, title, url, reason}（reason 为中文原文，供 tr()）。
+        """
+        def extract_bvid(url):
+            m = re.search(r'/video/(BV\w+)', url or '')
+            return m.group(1) if m else None
+
+        # 失效 / 无权相关 code -> 中文原因（i18n 键）
+        code_reasons = {
+            -404: "视频已失效或不存在",
+            62002: "视频不可见或已删除",
+            62012: "需要大会员才能获取",
+            62013: "视频仅 UP 主可见",
+            -403: "无权访问该视频",
+        }
+
+        def check_one(pair):
+            idx, item = pair
+            bvid = item.get('bvid') or extract_bvid(item.get('url', ''))
+            title = item.get('title', '') or f"视频 {idx + 1}"
+            url = item.get('url', '')
+            # 无 BV 号（如部分直播/特殊链接）：无法检查，放行
+            if not bvid:
+                return None
+            try:
+                resp = self.get_video_info(bvid, return_raw_on_error=True)
+                # 网络异常 / 超时：保守放行
+                if resp is None:
+                    return None
+                code = resp.get('code')
+                if code != 0:
+                    reason = code_reasons.get(code)
+                    if not reason:
+                        msg = str(resp.get('message', ''))
+                        if any(k in msg for k in ('大会员', '会员', '付费', '权限', '无权')):
+                            reason = "需要大会员或付费才能获取"
+                        else:
+                            reason = str(resp.get('message') or "视频不可用")
+                    return {'index': idx, 'title': title, 'url': url, 'reason': reason}
+                data = resp.get('data') or {}
+                rights = data.get('rights') or {}
+                pay_flags = (
+                    bool(data.get('is_chargeable_season')),
+                    bool(data.get('is_upower_exclusive')),
+                    bool(rights.get('pay')),
+                    bool(rights.get('arc_pay')),
+                    bool(rights.get('ugc_pay')),
+                    bool(rights.get('ugc_pay_preview')),
+                )
+                if any(pay_flags):
+                    return {'index': idx, 'title': title, 'url': url,
+                            'reason': "需要大会员或付费才能获取"}
+                return None
+            except Exception as e:
+                print(f"[可用性检查] {bvid} 异常: {e}")
+                return None
+
+        problems = []
+        with concurrent.futures.ThreadPoolExecutor(max_workers=max_workers) as executor:
+            futures = [executor.submit(check_one, pair)
+                       for pair in enumerate(video_list)]
+            for future in concurrent.futures.as_completed(futures):
+                result = future.result()
+                if result is not None:
+                    problems.append(result)
+        problems.sort(key=lambda p: p['index'])
+        return problems
 
     def get_following_list(self, pn=1, ps=50):
         """获取当前用户关注的UP主列表（递归获取全部）"""

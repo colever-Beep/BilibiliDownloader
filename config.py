@@ -130,6 +130,7 @@ DEFAULT_CONFIG = {
     "overwrite": False,               # 旧字段（兼容）：True 等价 file_conflict_resolution=overwrite
     "file_conflict_resolution": "auto_rename",  # 同名文件处理：auto_rename（自动重命名）/ overwrite（覆盖）
     "show_download_options_dialog": True,       # 选择视频后是否弹出「下载选项」对话框
+    "check_video_availability": True,           # 加入队列前并发检查视频可用性（失效/大会员付费），跳过问题视频并弹窗通知
     "create_folder": True,            
     "proxy_type": "none",            
     "proxy_host": "",

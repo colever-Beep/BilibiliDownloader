@@ -898,4 +898,44 @@ FRAGMENT = {
         "en": "Reward QR code",
         "ja": "支援用QRコード",
     },
+    "部分视频已跳过": {
+        "zh_TW": "部分影片已跳過",
+        "en": "Some videos were skipped",
+        "ja": "一部の動画をスキップしました",
+    },
+    "检测到 {} 个视频无权获取或已失效，已跳过：": {
+        "zh_TW": "偵測到 {} 個影片無權取得或已失效，已跳過：",
+        "en": "{} videos are unavailable or restricted and were skipped:",
+        "ja": "{} 件の動画が利用不可または制限されているためスキップしました：",
+    },
+    "视频已失效或不存在": {
+        "zh_TW": "影片已失效或不存在",
+        "en": "Video is unavailable or no longer exists",
+        "ja": "動画が無効または存在しません",
+    },
+    "视频不可见或已删除": {
+        "zh_TW": "影片不可見或已刪除",
+        "en": "Video is hidden or has been deleted",
+        "ja": "動画が非公開または削除されました",
+    },
+    "需要大会员才能获取": {
+        "zh_TW": "需要大會員才能取得",
+        "en": "Requires a premium membership",
+        "ja": "プレミアム会員が必要です",
+    },
+    "视频仅 UP 主可见": {
+        "zh_TW": "影片僅 UP 主可見",
+        "en": "Video is visible only to the uploader",
+        "ja": "動画は投稿者のみ閲覧可能です",
+    },
+    "无权访问该视频": {
+        "zh_TW": "無權存取該影片",
+        "en": "No permission to access this video",
+        "ja": "この動画へのアクセス権がありません",
+    },
+    "需要大会员或付费才能获取": {
+        "zh_TW": "需要大會員或付費才能取得",
+        "en": "Requires a premium membership or payment",
+        "ja": "プレミアム会員または購入が必要です",
+    },
 }

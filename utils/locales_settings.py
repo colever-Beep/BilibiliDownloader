@@ -77,4 +77,6 @@ FRAGMENT = {
     "主窗口始终显示在其他窗口最前": {"zh_TW": "主視窗始終顯示在其他視窗最前", "en": "Main window always on top of other windows", "ja": "メインウィンドウを常に最前面に表示"},
     "转码可提升兼容性，但增加 CPU 占用": {"zh_TW": "轉碼可提升相容性，但增加 CPU 佔用", "en": "Transcoding improves compatibility but increases CPU usage", "ja": "トランスコードは互換性を向上させますがCPU負荷が増加します"},
     "窗口置顶": {"zh_TW": "視窗置頂", "en": "Window on top", "ja": "ウィンドウ最前面表示"},
+    "入队前检查视频可用性": {"zh_TW": "入隊前檢查影片可用性", "en": "Check video availability before enqueue", "ja": "キュー追加前に動画の可用性を確認"},
+    "加入队列前并发检查，跳过失效或需大会员的视频并弹窗通知": {"zh_TW": "加入佇列前並行檢查，跳過失效或需大會員的影片並彈窗通知", "en": "Check concurrently before enqueue; skip unavailable or VIP-only videos and notify", "ja": "キュー追加前に並列チェックし、無効またはプレミアム限定の動画をスキップして通知"},
 }

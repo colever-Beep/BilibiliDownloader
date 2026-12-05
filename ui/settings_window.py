@@ -456,6 +456,11 @@ class SettingsWindow(MSFluentWindow):
             g, "APPLICATION", "选择后弹出下载选项", "勾选视频后弹出下载选项对话框",
             "show_download_options_dialog", default=True)
 
+        # 入队前检查视频可用性（失效 / 大会员付费）
+        self._switch_card(
+            g, "SEARCH", "入队前检查视频可用性", "加入队列前并发检查，跳过失效或需大会员的视频并弹窗通知",
+            "check_video_availability", default=True)
+
         # 下载完成后打开目录
         self._switch_card(
             g, "FOLDER", "下载后打开目录", "下载完成后自动打开输出文件夹",

@@ -1959,20 +1959,67 @@ class MainWindow:
         except Exception:
             pass
 
-    def _add_videos_direct(self, video_list):
+    def _do_enqueue(self, video_list):
+        """真正把视频列表写入下载队列（不含可用性检查）。"""
         if not video_list:
             return
         self._record_history(video_list, source="manual")
         tasks = []
         for item in video_list:
             tasks.append((
-                item["url"], item["title"], item["duration"],
+                item.get("url", ""), item.get("title", ""), item.get("duration", 0),
                 item.get("publish_time", ""), item.get("view_count", 0),
                 item.get("like_count", 0), item.get("favorite_count", 0),
                 item.get("thumbnail", ""), item.get("uploader", ""), item.get("category", "")))
         add_cnt = self.engine.add_tasks_batch(tasks)
         self.logger.log(f"已添加 {add_cnt} 个视频到下载队列")
         self._on_queue_status(self.engine.queue)
+
+    def _enqueue_with_check(self, video_list):
+        """入队前按设置检查可用性：跳过失效 / 无权视频并弹窗，其余正常入队。
+
+        检查在后台线程进行（并发请求 WBI 视频信息），不阻塞 UI；结果回主线程
+        弹窗 + 入队。网络异常导致的检查失败会保守放行，不误伤正常视频。
+        """
+        if not video_list:
+            return
+        if not self.config.get("check_video_availability", True):
+            self._do_enqueue(video_list)
+            return
+        self.logger.log(f"入队前检查 {len(video_list)} 个视频的可用性...")
+
+        def worker():
+            try:
+                problems = self.api.check_videos_availability(video_list)
+            except Exception as e:
+                self.logger.log(f"可用性检查异常，跳过检查直接入队：{e}")
+                run_on_main(lambda: self._do_enqueue(video_list))
+                return
+            if not problems:
+                run_on_main(lambda: self._do_enqueue(video_list))
+                return
+
+            bad_indices = {p['index'] for p in problems}
+            good = [v for i, v in enumerate(video_list) if i not in bad_indices]
+
+            def finish():
+                # 弹窗列出被跳过的视频及原因（每条约 60 字，避免对话框过长）
+                lines = [f"• {p['title']}：{tr(p['reason'])}" for p in problems[:12]]
+                if len(problems) > 12:
+                    lines.append(f"…… 另有 {len(problems) - 12} 个")
+                content = (tr("检测到 {} 个视频无权获取或已失效，已跳过：").format(len(problems))
+                           + "\n\n" + "\n".join(lines))
+                msg_warn(self.window, content, tr("部分视频已跳过"))
+                self.logger.log(f"可用性检查跳过 {len(problems)} 个视频，入队 {len(good)} 个")
+                if good:
+                    self._do_enqueue(good)
+
+            run_on_main(finish)
+
+        threading.Thread(target=worker, daemon=True).start()
+
+    def _add_videos_direct(self, video_list):
+        self._enqueue_with_check(video_list)
 
     def open_search(self):
         self.browse_page.set_on_confirm(self._route_search_selected)
@@ -2181,18 +2228,7 @@ class MainWindow:
             self._add_selected_to_queue(selected)
 
     def _add_selected_to_queue(self, selected):
-        self._record_history(selected, source="manual")
-        tasks = []
-        for item in selected:
-            tasks.append((
-                item.get("url", ""), item.get("title", ""),
-                item.get("duration", 0), item.get("publish_time", ""),
-                item.get("view_count", 0), item.get("like_count", 0),
-                item.get("favorite_count", 0), item.get("thumbnail", ""),
-                item.get("uploader", ""), item.get("category", "")))
-        add_cnt = self.engine.add_tasks_batch(tasks)
-        self.logger.log(f"已添加 {add_cnt} 个视频到下载队列")
-        self._on_queue_status(self.engine.queue)
+        self._enqueue_with_check(selected)
 
     def _nav_load_done(self, msg):
         self.logger.log(msg)
