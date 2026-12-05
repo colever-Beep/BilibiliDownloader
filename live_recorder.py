@@ -199,6 +199,8 @@ class LiveRecorder:
         codec = "copy"
         if self.config is not None:
             codec = self.config.get("live_record_codec", "copy") or "copy"
+        # 注意：不要加 -nostdin——stop() 需要通过 stdin 发送 "q" 让 ffmpeg
+        # 优雅收尾并写入 MP4 索引（moov box），否则强杀进程会产生打不开的文件。
         cmd = [self.ffmpeg_path, "-y", "-loglevel", "error", "-i", stream_url]
         if codec == "h264":
             cmd += ["-c:v", "libx264", "-preset", "veryfast", "-crf", "23",
@@ -208,6 +210,11 @@ class LiveRecorder:
                     "-c:a", "aac", "-b:a", "160k"]
         else:
             cmd += ["-c", "copy"]
+        # MP4/MOV 是 moov-at-end 封装：正常退出才会把索引写进文件尾。加 faststart
+        # 让索引落到文件头，配合 stop() 的优雅退出，中途停止也能正常播放。
+        ext = os.path.splitext(outpath)[1].lower()
+        if ext in (".mp4", ".mov"):
+            cmd += ["-movflags", "+faststart"]
         cmd.append(outpath)
         return cmd
 
@@ -216,7 +223,8 @@ class LiveRecorder:
         while self.running and not self.stop_requested:
             try:
                 cmd = self._build_ffmpeg_cmd(current_url, outpath)
-                self.proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL,
+                self.proc = subprocess.Popen(cmd, stdin=subprocess.PIPE,
+                                             stdout=subprocess.DEVNULL,
                                              stderr=subprocess.PIPE)
                 self.proc.wait()
                 if self.proc.returncode not in (0, None) and not self.stop_requested:
@@ -265,20 +273,46 @@ class LiveRecorder:
                     break
 
     def stop(self):
+        """停止录制。
+
+        关键：绝不能直接 ``terminate()`` 强杀 ffmpeg。MP4/MOV 的索引（moov box）
+        在文件尾，进程被强杀时索引没写完，文件会「能看大小却打不开」。正确做法
+        是往 stdin 写 ``q``，让 ffmpeg 正常收尾、写完索引后再退出；只有在优雅
+        退出超时（流卡死）时才降级为强杀，并提示该文件可能损坏。
+        """
         self.stop_requested = True
-        if self.proc and self.proc.poll() is None:
+        proc = self.proc
+        graceful = False
+        if proc and proc.poll() is None:
+            # 1) 优雅退出：q 是 ffmpeg 的「退出并写完当前文件」指令
             try:
-                self.proc.terminate()
+                if proc.stdin is not None:
+                    proc.stdin.write(b"q")
+                    proc.stdin.flush()
+                    try:
+                        proc.stdin.close()
+                    except Exception:
+                        pass
+                proc.wait(timeout=6)
+                graceful = True
             except Exception:
+                # 2) 超时降级强杀（仅此情况可能产生索引缺失的文件）
                 try:
-                    self.proc.kill()
+                    proc.terminate()
+                    proc.wait(timeout=2)
                 except Exception:
-                    pass
+                    try:
+                        proc.kill()
+                    except Exception:
+                        pass
         self.proc = None
         self.running = False
         if self.thread and self.thread.is_alive():
-            self.thread.join(timeout=2)
+            self.thread.join(timeout=3)
         name = os.path.basename(self.current_outpath or "")
+        if not graceful and name:
+            self.logger and self.logger.log(
+                f"警告：{name} 为强制停止，若无法播放可用 ffmpeg 修复索引。")
         self.logger and self.logger.log(f"已停止录制：{name}")
         send_windows_notification(
             "🎬 B站下载器 - 直播录制",

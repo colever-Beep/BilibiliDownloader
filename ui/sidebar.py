@@ -25,9 +25,9 @@ from io import BytesIO
 import requests
 from PIL import Image, ImageDraw
 
-from PySide6.QtCore import Qt, QByteArray, QPoint
+from PySide6.QtCore import Qt, QByteArray, QPoint, QEvent, QObject
 from PySide6.QtGui import QPixmap, QImage
-from PySide6.QtWidgets import QSizePolicy
+from PySide6.QtWidgets import QSizePolicy, QApplication, QWidget
 
 from qfluentwidgets import (
     NavigationInterface, NavigationItemPosition, FluentIcon, RoundMenu, Action,
@@ -81,6 +81,64 @@ def _nav_fluent_icon(name):
     }
     member = mapping.get(name, "TAG")
     return getattr(FluentIcon, member, FluentIcon.TAG)
+
+
+class _TouchScrollFilter(QObject):
+    """把侧边栏上的触摸滑动转成滚动条位移（触屏设备滚动支持）。
+
+    qfluentwidgets 的 SmoothScrollDelegate.eventFilter 只处理 Wheel 事件，
+    TouchBegin/TouchMove/TouchEnd 一概忽略；触屏设备没有滚轮，导致侧边栏
+    导航项超出可视高度时无法滚动、内容显示不全。这里在应用级安装过滤器，
+    只拦截“发生在导航栏内”的触摸序列，按 Y 位移驱动其自定义纵向滚动条。
+    """
+
+    def __init__(self, sidebar, parent=None):
+        super().__init__(parent)
+        self.sidebar = sidebar
+        self._last_y = None
+        self._active = False
+
+    def eventFilter(self, obj, event):
+        if event.type() not in (QEvent.TouchBegin, QEvent.TouchUpdate,
+                                QEvent.TouchEnd, QEvent.TouchCancel):
+            return False
+        # 只处理导航栏自身及其子控件上的触摸，不影响页面内容
+        nav = self.sidebar
+        if obj is not nav:
+            if not isinstance(obj, QWidget) or not nav.isAncestorOf(obj):
+                return False
+        try:
+            # 用 QScrollArea 的原生纵向滚动条：它才真正驱动 viewport 内容滚动；
+            # qfluentwidgets 的 SmoothScrollBar 只是外观代理，会把值同步回原生条。
+            bar = nav.panel.scrollArea.verticalScrollBar()
+        except Exception:
+            return False
+
+        if event.type() == QEvent.TouchBegin:
+            points = event.touchPoints()
+            if points:
+                self._last_y = points[0].position().y()
+                self._active = True
+            return False
+
+        if event.type() == QEvent.TouchUpdate:
+            if not self._active or self._last_y is None:
+                return False
+            points = event.touchPoints()
+            if not points:
+                return False
+            y = points[0].position().y()
+            delta = self._last_y - y  # 手指上滑 -> 内容下移
+            self._last_y = y
+            if bar.maximum() > bar.minimum():
+                bar.setValue(max(bar.minimum(),
+                                 min(bar.maximum(), bar.value() + int(delta))))
+            return True
+
+        # TouchEnd / TouchCancel
+        self._active = False
+        self._last_y = None
+        return False
 
 
 class NavigationBar(NavigationInterface):
@@ -159,6 +217,19 @@ class NavigationBar(NavigationInterface):
         # 滚动，BOTTOM 始终固定在底部可见。minimumHeight 只保留能显示菜单 + BOTTOM 三项的下限。
         self.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Expanding)
         self.setMinimumHeight(220)
+
+        # 触屏滚动支持：qfluentwidgets 的滚动代理只认鼠标滚轮，触屏滑动无响应。
+        # 在应用级装过滤器（触摸事件投递给 viewport，非 nav 本身），由过滤器
+        # 判断事件来源是否落在导航栏内，避免影响页面其它区域。
+        # 开启触摸事件接收（Qt 默认对普通 QWidget 关闭，否则收不到 TouchBegin）
+        try:
+            self.panel.scrollArea.viewport().setAttribute(Qt.WA_AcceptTouchEvents, True)
+        except Exception:
+            pass
+        self._touch_filter = _TouchScrollFilter(self)
+        app = QApplication.instance()
+        if app is not None:
+            app.installEventFilter(self._touch_filter)
 
     # ---------- 构建 ----------
     def _build(self):
