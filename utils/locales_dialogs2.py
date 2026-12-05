@@ -883,4 +883,19 @@ FRAGMENT = {
         "en": "Proxy submission failed; opened the browser publish page instead",
         "ja": "プロキシ送信に失敗したため、ブラウザの公開ページを開きました",
     },
+    "如果这个软件帮到了你，欢迎自愿请作者喝杯咖啡。所有赞助均为赠与，不对应任何功能。": {
+        "zh_TW": "如果這個軟體幫到了你，歡迎自願請作者喝杯咖啡。所有贊助均為贈與，不對應任何功能。",
+        "en": "If this app helped you, feel free to buy the author a coffee. All support is given as a gift and corresponds to no features.",
+        "ja": "このアプリが役に立ったら、気軽に作者にコーヒーをご褒美ください。すべての支援は贈り物であり、機能とは関係ありません。",
+    },
+    "点击放大赞赏码": {
+        "zh_TW": "點擊放大讚賞碼",
+        "en": "Click to enlarge the reward QR code",
+        "ja": "クリックして支援用QRコードを拡大",
+    },
+    "赞赏码": {
+        "zh_TW": "讚賞碼",
+        "en": "Reward QR code",
+        "ja": "支援用QRコード",
+    },
 }

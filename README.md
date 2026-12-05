@@ -1,6 +1,22 @@
+<div align="center">
+
+<img src="docs/assets/banner.png" alt="BilibiliDownloader Banner" width="100%">
+
 # BilibiliDownloader（B 站下载器）
 
-基于 **PySide6 + qfluentwidgets** 的 B 站内容下载桌面工具，Fluent / WinUI 风格界面，支持视频、番剧、直播、音频、歌单、收藏夹、UP 主、合集、课程等多种内容的解析与下载，以及直播录制与批量解析。
+**基于 PySide6 + qfluentwidgets 的 B 站内容下载桌面工具 · Fluent / WinUI 风格界面**
+
+[简体中文](README.md) · [English](README_EN.md)
+
+[![version](https://img.shields.io/badge/version-v2.2.0-f07090?style=for-the-badge)](https://github.com/colever-Beep/BilibiliDownloader/releases/latest)
+[![license](https://img.shields.io/badge/license-GPL--3.0-3776AB?style=for-the-badge)](LICENSE)
+[![stars](https://img.shields.io/github/stars/colever-Beep/BilibiliDownloader?style=for-the-badge&color=f07090)](https://github.com/colever-Beep/BilibiliDownloader/stargazers)
+[![downloads](https://img.shields.io/github/downloads/colever-Beep/BilibiliDownloader/total?style=for-the-badge&color=f07090)](https://github.com/colever-Beep/BilibiliDownloader/releases)
+[![python](https://img.shields.io/badge/Python-3.10%2B-3776AB?style=for-the-badge&logo=python&logoColor=white)](requirements.txt)
+[![platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-2ea44f?style=for-the-badge)](#运行环境要求)
+[![CI](https://github.com/colever-Beep/BilibiliDownloader/actions/workflows/build-unix.yml/badge.svg?branch=main)](https://github.com/colever-Beep/BilibiliDownloader/actions/workflows/build-unix.yml)
+
+</div>
 
 > 注：本项目的解析逻辑与界面实现参考了 GitHub 上的开源项目 **bili23**，为其衍生 / 二次开发版本，但独立维护、以 **BilibiliDownloader** 命名。
 
@@ -60,7 +76,6 @@
    ```bash
    python main.py
    ```
-
 
 ### 可选：登录态（cookies）
 
@@ -202,6 +217,20 @@ BilibiliDownloader/
 ## 免责声明
 
 本项目为开源学习工具，所有下载内容版权归原作者与 B 站所有。使用者应自行承担因使用本工具产生的一切法律责任与风险。
+
+---
+
+## 支持作者（自愿）
+
+如果这个项目帮到了你，欢迎自愿请作者喝杯咖啡 ☕。**所有赞助均为自愿赠与，不对应任何额外功能或服务，不构成购买行为。**
+
+<div align="center">
+
+<img src="ui/assets/brand/reward_qrcode.png" alt="赞赏码" width="240">
+
+</div>
+
+> 赞赏码由作者家人账户代收，全部用于项目开发。金额随意，一分也是心意；不赞助也完全不影响任何功能。
 
 ---
 

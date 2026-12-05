@@ -50,6 +50,12 @@ PLACEHOLDER_AVATAR = os.path.join(ROOT, "ui", "assets", "avatars", "not_logged_i
 if os.path.exists(PLACEHOLDER_AVATAR):
     datas.append(f"{PLACEHOLDER_AVATAR};.")
 
+# 赞赏码（ui/assets/brand/）：供关于界面「支持作者」展示，
+# 打包进 _MEIPASS 根目录供 resource_path("reward_qrcode.png") 取用。
+REWARD_QR = os.path.join(ROOT, "ui", "assets", "brand", "reward_qrcode.png")
+if os.path.exists(REWARD_QR):
+    datas.append(f"{REWARD_QR};.")
+
 hidden = [
     "PySide6",
     "shiboken6",

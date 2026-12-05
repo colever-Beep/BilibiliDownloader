@@ -35,6 +35,9 @@ from qfluentwidgets import (
 )
 
 from utils.touch_scroll import enable_touch_scroll
+from utils.resources import resource_path
+
+from ui.fluent_dialog import FluentContentDialog
 
 from utils.i18n import tr, register
 from utils.main_thread import run_on_main
@@ -79,6 +82,9 @@ _ABOUT_DESC = ("基于 PySide6 重构的 B 站视频下载工具，支持视频 
 _ABOUT_LICENSE = "基于 Bili23-Downloader 二次开发，遵循 GPL-3.0 许可证。"
 _ABOUT_LINK_TEXT = "GitHub 仓库"
 _ABOUT_LINK_URL = "https://github.com/colever-Beep/BilibiliDownloader"
+# 赞赏引导静态文案（自愿、无对价；同时作为 i18n 注册键）
+_ABOUT_SPONSOR_TITLE = "支持作者（自愿）"
+_ABOUT_SPONSOR_DESC = "如果这个软件帮到了你，欢迎自愿请作者喝杯咖啡。所有赞助均为赠与，不对应任何功能。"
 
 
 class AboutDialog(FluentDialogBase):
@@ -141,6 +147,9 @@ class AboutDialog(FluentDialogBase):
             register(self.sponsor_lbl, "支持作者（自愿）")
         self.viewLayout.addLayout(links)
 
+        # 赞赏引导（自愿、无对价）：静态文案 + 可点击放大的赞赏码缩略图
+        self._build_sponsor_section()
+
         # 简介
         desc = BodyLabel(tr(_ABOUT_DESC), self.widget)
         desc.setWordWrap(True)
@@ -168,6 +177,58 @@ class AboutDialog(FluentDialogBase):
         register(self.link_lbl, _ABOUT_LINK_TEXT)
         register(desc, _ABOUT_DESC)
         register(self.lic_lbl, _ABOUT_LICENSE)
+
+    def _build_sponsor_section(self):
+        """赞赏引导（自愿、无对价）：展示赞赏码缩略图（点击放大）。
+
+        文案统一走 tr()/register()；二维码来自 resource_path("reward_qrcode.png")，
+        开发态与 PyInstaller 冻结态均可取到。文件缺失时只显示文案，不报错。
+        """
+        box = QHBoxLayout()
+        box.setSpacing(14)
+        box.setContentsMargins(0, 6, 0, 6)
+
+        text_col = QVBoxLayout()
+        text_col.setSpacing(4)
+        title = BodyLabel(tr(_ABOUT_SPONSOR_TITLE), self.widget)
+        title.setFont(QFont(self.font().family(), 11, QFont.Bold))
+        note = CaptionLabel(tr(_ABOUT_SPONSOR_DESC), self.widget)
+        note.setWordWrap(True)
+        text_col.addWidget(title)
+        text_col.addWidget(note)
+        box.addLayout(text_col, 1)
+
+        qr_path = resource_path("reward_qrcode.png")
+        if qr_path and os.path.exists(qr_path):
+            thumb = ImageLabel(self.widget)
+            thumb.setFixedSize(72, 72)
+            thumb.setBorderRadius(8, 8, 8, 8)
+            thumb.setScaledContents(True)
+            thumb.setToolTip(tr("点击放大赞赏码"))
+            try:
+                thumb.setImage(QPixmap(qr_path))
+                thumb.clicked.connect(lambda: self._show_reward_qr(qr_path))
+                box.addWidget(thumb)
+            except Exception:
+                pass
+        register(title, _ABOUT_SPONSOR_TITLE)
+        register(note, _ABOUT_SPONSOR_DESC)
+        self.viewLayout.addLayout(box)
+
+    def _show_reward_qr(self, path):
+        """弹出放大版赞赏码对话框（Fluent 模态，居中于本对话框）。"""
+        try:
+            dlg = FluentContentDialog((420, 500), self, title=tr("赞赏码"))
+            lbl = ImageLabel(dlg)
+            lbl.setScaledContents(True)
+            pm = QPixmap(path)
+            if not pm.isNull():
+                lbl.setImage(pm)
+            dlg.add_widget(lbl, 1)
+            dlg.add_ok_cancel(ok_text=tr("关闭"))
+            dlg.exec()
+        except Exception:
+            pass
 
     def _open_terms(self):
         from ui.terms_dialog import TermsOfUseDialog
