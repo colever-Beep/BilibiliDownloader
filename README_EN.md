@@ -225,7 +225,7 @@ If this project helped you, feel free to buy the author a coffee ☕. **All supp
 
 </div>
 
-> The reward code is collected via the author's family account, and all proceeds go to project development. Any amount is appreciated; not supporting has no effect on any feature.
+> The reward code belongs to the author's own account, and all proceeds go to project development. Any amount is appreciated; not supporting has no effect on any feature.
 
 ---
 
