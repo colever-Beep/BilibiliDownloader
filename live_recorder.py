@@ -9,6 +9,18 @@ from config import normalize_download_path
 from utils.i18n import tr
 
 
+# B 站直播 CDN 强制校验 Referer/UA：ffmpeg 默认 UA 为 Lavf 且无 Referer，
+# 直接用 playUrl 接口返回的地址拉流会得到 403 Forbidden（退出码 3436169992）。
+_BILI_LIVE_UA = (
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+    "(KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+)
+_BILI_LIVE_HEADERS = (
+    f"Referer: https://live.bilibili.com/\r\n"
+    f"User-Agent: {_BILI_LIVE_UA}\r\n"
+)
+
+
 # 直播「录制起点」选项：显示文案 -> 存储值（存储值是不翻译的配置值）。
 # 存储值为 "live"（当前位置）/ 正整数（N 分钟前）/ "start"（从直播开始）。
 def get_live_start_mode_options():
@@ -201,7 +213,10 @@ class LiveRecorder:
             codec = self.config.get("live_record_codec", "copy") or "copy"
         # 注意：不要加 -nostdin——stop() 需要通过 stdin 发送 "q" 让 ffmpeg
         # 优雅收尾并写入 MP4 索引（moov box），否则强杀进程会产生打不开的文件。
-        cmd = [self.ffmpeg_path, "-y", "-loglevel", "error", "-i", stream_url]
+        cmd = [self.ffmpeg_path, "-y", "-loglevel", "error",
+               # 关键：直播 CDN 校验 Referer（否则 403 Forbidden）。
+               # -headers 必须放在 -i 之前，只作用于该输入的 HTTP 请求。
+               "-headers", _BILI_LIVE_HEADERS, "-i", stream_url]
         if codec == "h264":
             cmd += ["-c:v", "libx264", "-preset", "veryfast", "-crf", "23",
                     "-c:a", "aac", "-b:a", "160k"]
@@ -235,8 +250,15 @@ class LiveRecorder:
                             "utf-8", "replace").strip()
                     except Exception:
                         err = ""
+                    # ffmpeg 打开失败时会先打印整条带签名的 URL（数百字符），
+                    # 干扰排查；只保留真正的错误行。
+                    err_lines = [
+                        ln.strip() for ln in err.splitlines()
+                        if ln.strip() and "://" not in ln
+                    ]
+                    brief = " | ".join(err_lines[-3:]) or "<无错误输出>"
                     self.logger and self.logger.log(
-                        f"ffmpeg 退出码 {self.proc.returncode}：{err[-500:]}")
+                        f"ffmpeg 退出码 {self.proc.returncode}：{brief}")
                 if self.stop_requested or not self.running:
                     break
                 if auto_reconnect:
