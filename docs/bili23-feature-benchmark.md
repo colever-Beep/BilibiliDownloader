@@ -1,7 +1,7 @@
 # 与 bili23 原版功能对标分析
 
 > 对标对象：`D:\VScode\bili23_example`（Bili23-Downloader v2.12.1，GPLv3 原版）
-> 本项目：BilibiliDownloader（衍生版，当前 v2.2.0 开发中）
+> 本项目：BilibiliDownloader（衍生版，当前 v2.3.0）
 > 生成时间：2026-11-22
 > 结论先行：衍生版在**下载引擎、直播录制、内置更新、UI 活泼化**上已反超原版；
 > 原版仍有约 12 项值得借鉴的功能，按投入产出比分为 P0/P1/P2 三档。

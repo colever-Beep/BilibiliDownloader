@@ -8,7 +8,7 @@
 
 [简体中文](README.md) · [English](README_EN.md)
 
-[![version](https://img.shields.io/badge/version-v2.2.0-f07090?style=for-the-badge)](https://github.com/colever-Beep/BilibiliDownloader/releases/latest)
+[![version](https://img.shields.io/badge/version-v2.3.0-f07090?style=for-the-badge)](https://github.com/colever-Beep/BilibiliDownloader/releases/latest)
 [![license](https://img.shields.io/badge/license-GPL--3.0-3776AB?style=for-the-badge)](LICENSE)
 [![stars](https://img.shields.io/github/stars/colever-Beep/BilibiliDownloader?style=for-the-badge&color=f07090)](https://github.com/colever-Beep/BilibiliDownloader/stargazers)
 [![downloads](https://img.shields.io/github/downloads/colever-Beep/BilibiliDownloader/total?style=for-the-badge&color=f07090)](https://github.com/colever-Beep/BilibiliDownloader/releases)
@@ -26,7 +26,7 @@
 
 ## 发行说明
 
-当前版本 **v2.2.0**。
+当前版本 **v2.3.0**。
 
 该版本为 **UI 重构版**（采用 PySide6 + QFluentWidgets 重构整个 GUI 界面），较于上一采用 CustomTkinter 作为 UI 库的 1.0.0 版本更加流畅与现代化。2.1.0 将收藏夹、稍后再看、历史、关注和追番等浏览入口改为主界面内联切换。默认发布**完整版**（含「发现」页与「百宝箱」娱乐功能）；另有 `slim` 分支提供更精简的体验。目前软件支持 Windows 10 / 11 , Mac OS, linux 系统。
 

@@ -25,7 +25,8 @@ import os
 from PySide6.QtCore import QEventLoop, QSize, QTimer, Qt
 from PySide6.QtGui import QGuiApplication, QIcon
 from PySide6.QtWidgets import (
-    QApplication, QButtonGroup, QDialog, QHBoxLayout, QVBoxLayout, QWidget,
+    QApplication, QButtonGroup, QDialog, QHBoxLayout, QPlainTextEdit,
+    QVBoxLayout, QWidget,
 )
 
 from qfluentwidgets import (
@@ -400,25 +401,39 @@ def _resolve_parent(parent):
 
 
 def _message(parent, title, content, with_cancel=False,
-             ok_text=None, cancel_text=None, mascot_kind=None):
-    """弹一个 Fluent 消息框，返回 1（确定 / 关闭）或 0（取消）。"""
+             ok_text=None, cancel_text=None, mascot_kind=None,
+             list_lines=None):
+    """弹一个 Fluent 消息框，返回 1（确定 / 关闭）或 0（取消）。
+
+    list_lines 非空时，正文下方追加一个只读滚动文本框展示这些行，
+    弹窗高度封顶，不随条目数量增长。
+    """
     global _message_dialog_active
     if _message_dialog_active:
         return 0
     _message_dialog_active = True
     # 看板娘语气：标题加表情徽标、短正文加落款（在显示层装饰，两条路径通用）。
     # 标题若已含同一 emoji（例如 tr("下载完成") 白名单已带 🎉）则不重复叠加。
+    # 带列表时把落款放在列表末尾，避免它夹在说明文字与清单之间。
     try:
         from utils.mascot_voice import badge_for, signoff_for
         badge = badge_for(mascot_kind)
         if badge and badge not in title:
             title = f"{badge} {title}"
-        content = content + signoff_for(mascot_kind, content)
+        signoff = signoff_for(mascot_kind, content)
+        if list_lines is not None:
+            if signoff:
+                list_lines = list(list_lines) + [signoff.strip()]
+        else:
+            content = content + signoff
     except Exception:
         pass
     try:
         parent = _resolve_parent(parent)
         if parent is None:
+            # 无父窗口时 MessageBox 无法构造，退化为纯文本弹窗（列表拼进正文）
+            if list_lines:
+                content = content + "\n\n" + "\n".join(map(str, list_lines))
             return int(bool(_MessageDialog(None, title, content, with_cancel,
                                            mascot_kind=mascot_kind).exec()))
         mb = MessageBox(title, content, parent)
@@ -435,6 +450,31 @@ def _message(parent, title, content, with_cancel=False,
                 mb.hideCancelButton()
         except Exception:
             pass
+        # 长列表放进只读滚动框，弹窗高度封顶，不随条目数量增长
+        if list_lines:
+            try:
+                rows = [str(x) for x in list_lines]
+                edit = QPlainTextEdit(mb)
+                edit.setReadOnly(True)
+                edit.setPlainText("\n".join(rows))
+                edit.setObjectName("messageScrollList")
+                list_h = min(360, max(96, 26 * min(len(rows), 12) + 20))
+                edit.setFixedHeight(list_h)
+                layout = getattr(mb, "textLayout", None)
+                if layout is not None:
+                    layout.addWidget(edit)
+                else:
+                    mb.layout().addWidget(edit)
+                screen = QGuiApplication.primaryScreen()
+                max_h = (screen.availableGeometry().height() - 80) if screen else 900
+                mb.setFixedHeight(min(max_h, mb.height() + list_h + 12))
+            except Exception:
+                # 插入失败则降级：列表拼回正文，保证信息不丢
+                try:
+                    mb.contentLabel.setText(
+                        content + "\n\n" + "\n".join(map(str, list_lines)))
+                except Exception:
+                    pass
         # Match qfluentwidgets' standard usage: let QDialog.exec() own modal activation
         # and focus restoration instead of activating the masked window from showEvent.
         return int(bool(mb.exec()))
@@ -452,6 +492,12 @@ def msg_warn(parent, content, title=None, ok_text=None):
     """警告消息框（仅「确定」），带看板娘（挥手）。"""
     return _message(parent, title or tr("提示"), content, ok_text=ok_text,
                     mascot_kind="warn")
+
+
+def msg_warn_scrollable(parent, intro, lines, title=None, ok_text=None):
+    """警告消息框 + 只读滚动列表，适合「部分视频已跳过」等长清单。"""
+    return _message(parent, title or tr("提示"), intro, ok_text=ok_text,
+                    mascot_kind="warn", list_lines=lines)
 
 
 def msg_error(parent, content, title=None, ok_text=None):

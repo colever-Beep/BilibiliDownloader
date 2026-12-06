@@ -8,7 +8,7 @@
 
 [简体中文](README.md) · [English](README_EN.md)
 
-[![version](https://img.shields.io/badge/version-v2.2.0-f07090?style=for-the-badge)](https://github.com/colever-Beep/BilibiliDownloader/releases/latest)
+[![version](https://img.shields.io/badge/version-v2.3.0-f07090?style=for-the-badge)](https://github.com/colever-Beep/BilibiliDownloader/releases/latest)
 [![license](https://img.shields.io/badge/license-GPL--3.0-3776AB?style=for-the-badge)](LICENSE)
 [![stars](https://img.shields.io/github/stars/colever-Beep/BilibiliDownloader?style=for-the-badge&color=f07090)](https://github.com/colever-Beep/BilibiliDownloader/stargazers)
 [![downloads](https://img.shields.io/github/downloads/colever-Beep/BilibiliDownloader/total?style=for-the-badge&color=f07090)](https://github.com/colever-Beep/BilibiliDownloader/releases)
@@ -26,7 +26,7 @@
 
 ## Release Notes
 
-Current version: **v2.2.0**.
+Current version: **v2.3.0**.
 
 This is a **UI rebuild release** (the entire GUI was rebuilt with PySide6 + QFluentWidgets), smoother and more modern than the 1.0.0 version that used CustomTkinter. Version 2.1.0 moved Favorites, Watch Later, History, Following and Bilibili follows to inline tabs in the main window. The default build is the **full edition** (including the "Discover" page and "Toolbox" entertainment features); the `slim` branch offers a leaner experience. Supported systems: Windows 10 / 11, macOS, and Linux.
 

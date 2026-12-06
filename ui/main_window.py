@@ -34,6 +34,7 @@ from ui.following_dialog import FollowingDialog
 from ui.download_options_dialog import DownloadOptionsDialog
 from ui.fluent_dialog import (
     ChoiceDialog, msg_info, msg_warn, msg_error, msg_confirm, msg_success,
+    msg_warn_scrollable,
 )
 from utils.window_helpers import bring_to_foreground
 from ui.dialogs import (AboutDialog, LoginDialog,
@@ -2003,13 +2004,10 @@ class MainWindow:
             good = [v for i, v in enumerate(video_list) if i not in bad_indices]
 
             def finish():
-                # 弹窗列出被跳过的视频及原因（每条约 60 字，避免对话框过长）
-                lines = [f"• {p['title']}：{tr(p['reason'])}" for p in problems[:12]]
-                if len(problems) > 12:
-                    lines.append(f"…… 另有 {len(problems) - 12} 个")
-                content = (tr("检测到 {} 个视频无权获取或已失效，已跳过：").format(len(problems))
-                           + "\n\n" + "\n".join(lines))
-                msg_warn(self.window, content, tr("部分视频已跳过"))
+                # 全部被跳过的视频放进只读滚动框，弹窗高度封顶
+                lines = [f"• {p['title']}：{tr(p['reason'])}" for p in problems]
+                intro = tr("检测到 {} 个视频无权获取或已失效，已跳过：").format(len(problems))
+                msg_warn_scrollable(self.window, intro, lines, tr("部分视频已跳过"))
                 self.logger.log(f"可用性检查跳过 {len(problems)} 个视频，入队 {len(good)} 个")
                 if good:
                     self._do_enqueue(good)
