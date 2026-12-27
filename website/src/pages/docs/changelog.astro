@@ -26,6 +26,13 @@ const changes220 = [
   '全新宣传片：Windows 10 风格的 16:9 宣传片（鼠标逐步演示高仿界面），附封面与可复现 Remotion 工程。',
   '修复直播录制 403 防盗链、高分辨率触屏侧边栏无法滚动等问题。',
 ];
+
+const changes240 = [
+  '同步并扩展设置功能：界面缩放、Mica 效果、静默启动、关闭行为、剪贴板链接监听、解析历史、自动选择条件、文件名编号模式与模板、自定义 User-Agent、配置导入导出、ASS 弹幕/字幕样式等。',
+  '细节修复：搜索联想选中候选词后自动折叠、直播中心加载/错误动画与视频页同步、合并 bilibili 音乐与搜索、排行榜切页不再串台、全页面错误动画覆盖。',
+  '赞助弹窗与「自动选择条件」窗口改为 QFluentWidgets 原生对话框，尺寸更合理；压缩冗余注释与重复代码。',
+  '官网新增 gh-proxy.com 下载加速提示与 B 站 Cookie 获取教程。',
+];
 ---
 
 <BaseLayout title="更新日志 - BilibiliDownloader" active="更新日志" prose={false}>
@@ -37,6 +44,16 @@ const changes220 = [
       </div>
 
       <div class="changelog-list">
+        <div class="rel-card">
+          <div class="rel-head">
+            <span class="rel-ver">v2.4.0</span>
+            <span class="rel-tag">重要变更</span>
+          </div>
+          <ul class="rel-list">
+            {changes240.map((c) => <li>{c}</li>)}
+          </ul>
+          <a class="rel-link" href={releases} target="_blank" rel="noopener">查看 GitHub Releases →</a>
+        </div>
         <div class="rel-card">
           <div class="rel-head">
             <span class="rel-ver">v2.3.0</span>

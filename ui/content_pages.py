@@ -22,7 +22,7 @@ from PySide6.QtCore import (
 )
 from PySide6.QtGui import QImage, QPixmap, QGuiApplication
 from PySide6.QtWidgets import (
-    QApplication, QFrame, QHBoxLayout, QLabel, QListWidget, QListWidgetItem,
+    QApplication, QFrame, QHBoxLayout, QListWidget, QListWidgetItem,
     QScrollArea, QStackedWidget, QVBoxLayout, QWidget,
 )
 
@@ -42,19 +42,15 @@ from ui.fluent_dialog import msg_error
 from ui.dialogs import _LiveRoomCard
 
 
-# --------------------------------------------------------------------------- #
-# 视频列表排序 / 本地过滤：公共实现在 ui.list_tools（与选择对话框共用，避免循环 import）
-# --------------------------------------------------------------------------- #
+# ── 视频列表排序 / 本地过滤：公共实现在 ui.list_tools（与选择对话框共用，避免循环 import） ──
 from ui.list_tools import (  # noqa: E402
     SORT_KEYS, SORT_LABELS, sort_items, filter_items,
 )
-from ui.loading_overlay import LoadingOverlay, wrap as wrap_loading  # noqa: E402
+from ui.loading_overlay import wrap as wrap_loading  # noqa: E402
 from utils.auto_select import get_auto_selected_items  # noqa: E402
 
 
-# --------------------------------------------------------------------------- #
-# 通用页头：返回按钮 + 标题
-# --------------------------------------------------------------------------- #
+# ── 通用页头：返回按钮 + 标题 ──
 class _Header(QWidget):
     backClicked = Signal()
 
@@ -93,9 +89,7 @@ class _Header(QWidget):
         self.back_btn.setToolTip(tr("返回"))
 
 
-# --------------------------------------------------------------------------- #
-# 浏览页：取代 Select / Paginated / Search 对话框
-# --------------------------------------------------------------------------- #
+# ── 浏览页：取代 Select / Paginated / Search 对话框 ──
 class BrowsePage(QWidget):
     """主界面内嵌的「勾选下载」浏览页。
 
@@ -121,6 +115,11 @@ class BrowsePage(QWidget):
         self._total_pn = None
         self._last_pn = None
         self._search_fn = None
+        # 搜索来源：综合 / 音乐本质相同（同为 WBI 视频搜索），合并为同一页的两个来源
+        self._search_sources = {}          # key -> (title_key, fn)
+        self._search_source = "all"
+        self._source_keys = ("all", "music")
+        self._source_combo_updating = False
         self._keyword = ""
         self._empty_msg = None
         self._mode = "paginated"
@@ -128,6 +127,9 @@ class BrowsePage(QWidget):
         self._status_key = None
         self._status_args = ()
         self._status_kwargs = {}
+        # 加载序号：configure_*/_reset 递增，后台回填前校验，
+        # 防止「加载排行榜时切到别的功能」后旧线程把视频填进当前页面（重叠串台）。
+        self._load_seq = 0
         # 顺序选集模式：多个「有分集容器」依次让用户勾选，底部按钮切换为
         # 「上一个 / 下一个」，全部完成后恢复「加入下载队列」。
         self._seq_mode = False
@@ -159,9 +161,7 @@ class BrowsePage(QWidget):
         if app is not None:
             app.installEventFilter(self)
 
-    # ------------------------------------------------------------------ #
-    # 构建
-    # ------------------------------------------------------------------ #
+    # ── 构建 ──
     def _build(self):
         v = QVBoxLayout(self)
         v.setContentsMargins(0, 0, 0, 0)
@@ -171,10 +171,7 @@ class BrowsePage(QWidget):
         self.header.backClicked.connect(self._on_back_clicked)
         v.addWidget(self.header)
 
-        # 搜索栏：两种用途共用同一行
-        #   - 网络搜索（search 模式）：search_box + search_btn + 联想
-        #   - 本地过滤（paginated / oneshot / 顺序选集模式）：local_filter，
-        #     样式同「我的关注」搜索框（SearchLineEdit + 清除按钮 + 输入即时过滤已加载项）
+        # 搜索栏共用一行：search 模式走网络搜索+联想，其余模式走本地即时过滤。
         self.search_box = SearchLineEdit(self)
         self.search_box.setClearButtonEnabled(True)
         self.search_box.returnPressed.connect(self._do_search)
@@ -193,8 +190,14 @@ class BrowsePage(QWidget):
         self.search_box.hide()
         self.search_btn.hide()
         self.local_filter.hide()
+        # 搜索来源切换（综合 / 音乐）：仅 search 模式显示
+        self.source_combo = ComboBox(self)
+        self.source_combo.setMinimumWidth(110)
+        self.source_combo.hide()
+        self.source_combo.currentIndexChanged.connect(self._on_source_changed)
         sh = QHBoxLayout()
         sh.setSpacing(10)
+        sh.addWidget(self.source_combo)
         sh.addWidget(self.search_box, 1)
         sh.addWidget(self.search_btn)
         sh.addWidget(self.local_filter, 1)
@@ -282,9 +285,7 @@ class BrowsePage(QWidget):
                              self.seq_progress_lbl, self.btn_add)
         v.addLayout(bottom)
 
-    # ------------------------------------------------------------------ #
-    # 外部接口
-    # ------------------------------------------------------------------ #
+    # ── 外部接口 ──
     def set_on_back(self, fn):
         self._on_back = fn
 
@@ -329,20 +330,44 @@ class BrowsePage(QWidget):
             self._set_status("")
         self.btn_add.setEnabled(False)
 
-    def configure_search(self, title_key, search_fn, placeholder_key, ps=20):
+    def configure_search(self, title_key, search_fn, placeholder_key, ps=20,
+                         source_key="all", source_choices=None):
+        """配置搜索页。
+
+        source_choices: 可选 ``[(key, 标题翻译键, fn), ...]``，用于「综合 / 音乐」
+        合并后的来源切换；传入时搜索栏显示来源下拉，切换即换搜索函数与标题。
+        """
         self._reset()
         self._mode = "search"
-        self._search_fn = search_fn
         self.ps = ps
         self.fetch = lambda pn, ps: self._search_fetch(pn)
         self._search_placeholder_key = placeholder_key
+        self._source_choices = source_choices or []
+        self._search_sources = {
+            key: (ttl, fn) for key, ttl, fn in self._source_choices}
+        # 默认来源：优先当前请求，否则第一个
+        if source_key not in self._search_sources and self._search_sources:
+            source_key = self._source_choices[0][0]
+        self._search_source = source_key
+        spec = self._search_sources.get(source_key)
+        self._search_fn = spec[1] if spec else search_fn
+        active_title = spec[0] if spec else title_key
         self._show_pager(True)
         self._show_search(True)
         self.search_box.setPlaceholderText(tr(placeholder_key))
         self.search_box.clear()
-        self.header.set_title(title_key)
+        self.header.set_title(active_title)
         self.list.set_items([])
         self._set_status_key("输入关键词后回车或点击搜索")
+        self._update_source_combo()
+
+    def current_seq(self):
+        """当前加载序号；后台任务开始时取快照，回填前用 is_current() 校验。"""
+        return self._load_seq
+
+    def is_current(self, seq):
+        """seq 是否仍为当前加载批次（防止切功能后旧结果串台）。"""
+        return seq == self._load_seq
 
     def fill(self, items):
         self._fill_table(items)
@@ -372,15 +397,18 @@ class BrowsePage(QWidget):
     def show_error(self, message, message_key=None, *args):
         self.list.set_items([])
         self.btn_add.setEnabled(False)
-        self._hide_loading()
+        # 错误态走统一遮罩：红叉 + 文案 + 闪烁动画（与加载动画同一位置）
+        text = tr(message_key, *args) if message_key else (message or tr("加载失败"))
+        try:
+            self._loading.show_error(text)
+        except Exception:
+            pass
         if message_key:
             self._set_status_key(message_key, *args)
         else:
             self._set_status(message)
 
-    # ------------------------------------------------------------------ #
-    # 内部辅助
-    # ------------------------------------------------------------------ #
+    # ── 内部辅助 ──
     def _show_pager(self, show):
         for w in self._pager_widgets:
             w.setVisible(show)
@@ -389,11 +417,45 @@ class BrowsePage(QWidget):
         """show=True → 网络搜索框（search 模式）；show=False → 本地过滤框。"""
         self.search_box.setVisible(show)
         self.search_btn.setVisible(show)
+        self.source_combo.setVisible(show and bool(getattr(self, "_source_choices", None)))
         self.local_filter.setVisible(not show)
         if show:
             self.local_filter.clear()
         else:
             self.search_box.clear()
+
+    # 搜索来源切换（综合 / 音乐，本质同为 WBI 视频搜索）
+    def _update_source_combo(self):
+        """按 source_choices 重建下拉项并同步当前来源（不触发切换回调）。"""
+        choices = getattr(self, "_source_choices", None) or []
+        self.source_combo.blockSignals(True)
+        try:
+            self.source_combo.clear()
+            for key, ttl, _fn in choices:
+                self.source_combo.addItem(tr(ttl), key)
+            idx = next((i for i, (k, _t, _f) in enumerate(choices)
+                        if k == self._search_source), 0)
+            self.source_combo.setCurrentIndex(idx)
+        finally:
+            self.source_combo.blockSignals(False)
+        self.source_combo.setVisible(bool(choices))
+
+    def _on_source_changed(self, index):
+        if self._source_combo_updating:
+            return
+        choices = getattr(self, "_source_choices", None) or []
+        if not (0 <= index < len(choices)):
+            return
+        key, ttl, fn = choices[index]
+        self._search_source = key
+        self._search_fn = fn
+        self.header.set_title(ttl)
+        self.search_box.clear()
+        self._suggest_timer.stop()
+        self._hide_suggest()
+        self.list.set_items([])
+        self._set_status_key("输入关键词后回车或点击搜索")
+        self._hide_loading()
 
     def _set_status(self, text):
         self._status_key = None
@@ -408,10 +470,9 @@ class BrowsePage(QWidget):
         self.status_lbl.setText(tr(key, *args, **kwargs))
 
     def _show_loading(self, text):
-        """在列表中央显示转圈加载动画；text 为已翻译文案。"""
+        """在列表中央显示转圈加载动画（带淡入）；text 为已翻译文案。"""
         try:
-            self._loading.set_text(text)
-            self._loading.show()
+            self._loading.show_loading(text)
         except Exception:
             pass
 
@@ -422,6 +483,8 @@ class BrowsePage(QWidget):
             pass
 
     def _reset(self):
+        # 每次重配置（切功能）递增序号，作废此前所有后台回填
+        self._load_seq += 1
         self._suggest_timer.stop()
         self._hide_suggest()
         self._all_items = []
@@ -451,9 +514,7 @@ class BrowsePage(QWidget):
             self.set_sequential_nav(False)
         self._update_count()
 
-    # ------------------------------------------------------------------ #
-    # 勾选 / 计数
-    # ------------------------------------------------------------------ #
+    # ── 勾选 / 计数 ──
     def _fill_table(self, items):
         self._all_items = list(items)
         from ui.list_layout import get_config
@@ -579,9 +640,7 @@ class BrowsePage(QWidget):
             self._suppress = False
         self._update_count()
 
-    # ------------------------------------------------------------------ #
-    # 顺序选集模式（多类型混合勾选时，逐个有分集容器让用户勾选）
-    # ------------------------------------------------------------------ #
+    # ── 顺序选集模式（多类型混合勾选时，逐个有分集容器让用户勾选） ──
     def set_sequential_nav(self, on, on_prev=None, on_next=None):
         """进入/退出「上一个·下一个」导航模式。
 
@@ -623,9 +682,7 @@ class BrowsePage(QWidget):
         if callable(self._seq_on_next):
             self._seq_on_next()
 
-    # ------------------------------------------------------------------ #
-    # 确认 / 添加
-    # ------------------------------------------------------------------ #
+    # ── 确认 / 添加 ──
     def _on_add(self):
         sel = self._selected_items()
         if not sel:
@@ -633,9 +690,7 @@ class BrowsePage(QWidget):
         if callable(self.on_confirm):
             self.on_confirm(sel)
 
-    # ------------------------------------------------------------------ #
-    # 分页
-    # ------------------------------------------------------------------ #
+    # ── 分页 ──
     def _load_page(self, pn):
         if self._busy:
             return
@@ -646,6 +701,7 @@ class BrowsePage(QWidget):
         threading.Thread(target=self._fetch_thread, args=(pn,), daemon=True).start()
 
     def _fetch_thread(self, pn):
+        seq = self._load_seq          # 抓取开始时的批次；切功能后作废
         try:
             res = self.fetch(pn, self.ps)
             if res is None:
@@ -658,9 +714,11 @@ class BrowsePage(QWidget):
             else:
                 items, has_more, total = res or [], False, None
         except Exception as e:
-            run_on_main(lambda err=str(e): self._on_error(pn, err))
+            run_on_main(lambda err=str(e): self._on_error(pn, err)
+                        if self.is_current(seq) else None)
             return
-        run_on_main(lambda: self._render_page(pn, items, has_more, total))
+        run_on_main(lambda: self._render_page(pn, items, has_more, total)
+                    if self.is_current(seq) else None)
 
     def _render_page(self, pn, items, has_more, total=None):
         self.pn = pn
@@ -698,10 +756,14 @@ class BrowsePage(QWidget):
 
     def _on_error(self, pn, err):
         self._busy = False
-        self._hide_loading()
         self._set_nav_enabled(True)
         self._set_status_key("加载失败")
         self.search_btn.setEnabled(True)
+        # 列表中央显示错误动画（与加载动画同一位置）
+        try:
+            self._loading.show_error(tr("加载失败"))
+        except Exception:
+            pass
         msg_error(self, tr("加载第 {pn} 页失败：{err}").format(pn=pn, err=err))
 
     def _set_nav_enabled(self, enabled):
@@ -726,9 +788,7 @@ class BrowsePage(QWidget):
             return
         self._load_page(target)
 
-    # ------------------------------------------------------------------ #
-    # 搜索
-    # ------------------------------------------------------------------ #
+    # ── 搜索 ──
     def _search_fetch(self, pn):
         if not self._keyword:
             return [], False
@@ -739,9 +799,7 @@ class BrowsePage(QWidget):
             items, has_more = (res or []), False
         return items, has_more
 
-    # ------------------------------------------------------------------ #
-    # 搜索联想（suggest）
-    # ------------------------------------------------------------------ #
+    # ── 搜索联想（suggest） ──
     def set_suggest_fn(self, fn):
         """注入联想词获取函数 ``fn(keyword) -> list[str]``；None 表示禁用。"""
         self._suggest_fn = fn
@@ -867,11 +925,20 @@ class BrowsePage(QWidget):
         return super().eventFilter(watched, event)
 
     def _on_suggest_picked(self, item):
-        """点选联想词：填入搜索框并立即发起搜索。"""
+        """点选联想词：填入搜索框并立即发起搜索。
+
+        关键：setText 会触发 textChanged → 防抖定时器 280ms 后重新拉取联想，
+        造成「选中后弹窗又弹出来」。这里屏蔽该次信号，并让在途结果失效。
+        """
         text = item.text()
-        self._hide_suggest()
-        self.search_box.setText(text)
-        self._do_search()
+        self._suggest_timer.stop()
+        self._hide_suggest()          # _suggest_seq += 1，作废在途联想结果
+        self.search_box.blockSignals(True)
+        try:
+            self.search_box.setText(text)
+        finally:
+            self.search_box.blockSignals(False)
+        self._do_search()             # 内部再次 _hide_suggest()，彻底折叠
 
     def _do_search(self):
         kw = self.search_box.text().strip()
@@ -884,9 +951,7 @@ class BrowsePage(QWidget):
         self.search_btn.setEnabled(False)
         self._load_page(1)
 
-    # ------------------------------------------------------------------ #
-    # 多语言
-    # ------------------------------------------------------------------ #
+    # ── 多语言 ──
     def retranslate(self):
         self.header.retranslate()
         self.check_all.setText(tr("全选"))
@@ -914,6 +979,9 @@ class BrowsePage(QWidget):
                                               n=self._seq_total))
         if self._mode == "search" and self._search_placeholder_key:
             self.search_box.setPlaceholderText(tr(self._search_placeholder_key))
+        # 搜索来源下拉文案随语言刷新（保留当前选中来源）
+        if getattr(self, "_source_choices", None):
+            self._update_source_combo()
         self._update_count()
         self._render_pager_labels()
         if self._status_key is not None:
@@ -929,9 +997,7 @@ class BrowsePage(QWidget):
             self.page_lbl.setText(tr("第 {pn} 页").format(pn=self.pn))
 
 
-# --------------------------------------------------------------------------- #
-# 关注页：取代 FollowingDialog
-# --------------------------------------------------------------------------- #
+# ── 关注页：取代 FollowingDialog ──
 class _AvatarLoader(QThread):
     loaded = Signal(str, bytes)
 
@@ -1123,9 +1189,7 @@ class FollowingPage(QWidget):
         self._apply_filter()
 
 
-# --------------------------------------------------------------------------- #
-# 收藏夹选择页：取代 FavFolderDialog
-# --------------------------------------------------------------------------- #
+# ── 收藏夹选择页：取代 FavFolderDialog ──
 class FavFolderPage(QWidget):
     def __init__(self, parent=None, api=None, on_select=None, on_back=None):
         super().__init__(parent)
@@ -1214,9 +1278,7 @@ class FavFolderPage(QWidget):
         self.btn_cancel.setText(tr("返回"))
 
 
-# --------------------------------------------------------------------------- #
-# 直播中心页：取代 LiveCenterDialog
-# --------------------------------------------------------------------------- #
+# ── 直播中心页：取代 LiveCenterDialog ──
 class LiveCenterPage(QWidget):
     _SOURCE_HOT = "hot"
     _SOURCE_SEARCH = "search"
@@ -1233,6 +1295,7 @@ class LiveCenterPage(QWidget):
         self._cards = []
         self._cover_cache = {}
         self._cover_loading = set()
+        self._load_seq = 0            # 加载序号：切走后旧结果作废
         self._build()
         self._unsub = manager.connect(lambda _m: self._rerender())
 
@@ -1286,7 +1349,9 @@ class LiveCenterPage(QWidget):
 
         self._stack.addWidget(self.grid_scroll)
         self._stack.addWidget(self.list)
-        v.addWidget(self._stack, 1)
+        # 加载 / 错误动画遮罩（与视频页共用同一套 LoadingOverlay）
+        self._list_container, self._loading = wrap_loading(self._stack)
+        v.addWidget(self._list_container, 1)
 
         bottom = QHBoxLayout()
         bottom.setSpacing(10)
@@ -1307,7 +1372,14 @@ class LiveCenterPage(QWidget):
     def load_hot(self):
         self._load_hot()
 
+    def current_seq(self):
+        return self._load_seq
+
+    def is_current(self, seq):
+        return seq == self._load_seq
+
     def _fill(self, rooms):
+        self._hide_loading()
         self._rooms = list(rooms)
         if not rooms:
             self.status_lbl.setText(tr("未找到直播间"))
@@ -1316,6 +1388,26 @@ class LiveCenterPage(QWidget):
             return
         self.status_lbl.setText(tr("共 {} 个直播间").format(len(rooms)))
         self._render()
+
+    def _show_loading(self, text):
+        """直播列表中央显示转圈加载动画（与视频页同步）。"""
+        try:
+            self._loading.show_loading(text)
+        except Exception:
+            pass
+
+    def _hide_loading(self):
+        try:
+            self._loading.hide()
+        except Exception:
+            pass
+
+    def _show_error(self, text):
+        """直播列表中央显示错误动画（红叉 + 闪烁）。"""
+        try:
+            self._loading.show_error(text)
+        except Exception:
+            pass
 
     def _render(self):
         if is_compact():
@@ -1428,35 +1520,49 @@ class LiveCenterPage(QWidget):
     def _load_hot(self):
         if self.api is None:
             return
-        self.status_lbl.setText(tr("加载热门直播中..."))
+        self._load_seq += 1
+        seq = self._load_seq
+        self.status_lbl.setText("")
         self.list.clear()
-        threading.Thread(target=self._hot_thread, daemon=True).start()
+        self._show_loading(tr("加载热门直播中..."))
+        threading.Thread(target=self._hot_thread, args=(seq,), daemon=True).start()
 
-    def _hot_thread(self):
+    def _hot_thread(self, seq):
         try:
             rooms = self.api.get_live_hot() or []
         except Exception as e:
-            run_on_main(lambda err=str(e): self.status_lbl.setText(
-                tr("加载失败：{}").format(err)))
+            def fail(err=str(e)):
+                if not self.is_current(seq):
+                    return
+                self.status_lbl.setText(tr("加载失败：{}").format(err))
+                self._show_error(tr("加载失败"))
+            run_on_main(fail)
             return
-        run_on_main(lambda: self._fill(rooms))
+        run_on_main(lambda: self._fill(rooms) if self.is_current(seq) else None)
 
     def _do_search(self):
         kw = self.input.text().strip()
         if not kw or self.api is None:
             return
-        self.status_lbl.setText(tr("搜索中..."))
+        self._load_seq += 1
+        seq = self._load_seq
+        self.status_lbl.setText("")
         self.list.clear()
-        threading.Thread(target=self._search_thread, args=(kw,), daemon=True).start()
+        self._show_loading(tr("搜索中..."))
+        threading.Thread(target=self._search_thread, args=(kw, seq), daemon=True).start()
 
-    def _search_thread(self, kw):
+    def _search_thread(self, kw, seq):
         try:
             rooms = self.api.search_live_rooms(kw) or []
         except Exception as e:
-            run_on_main(lambda err=str(e): self.status_lbl.setText(
-                tr("搜索失败：{}").format(err)))
+            def fail(err=str(e)):
+                if not self.is_current(seq):
+                    return
+                self.status_lbl.setText(tr("搜索失败：{}").format(err))
+                self._show_error(tr("搜索失败"))
+            run_on_main(fail)
             return
-        run_on_main(lambda: self._fill(rooms))
+        run_on_main(lambda: self._fill(rooms) if self.is_current(seq) else None)
 
     def _on_record(self):
         r = self._current()

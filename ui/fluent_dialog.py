@@ -25,7 +25,7 @@ import os
 from PySide6.QtCore import QEventLoop, QSize, QTimer, Qt
 from PySide6.QtGui import QGuiApplication, QIcon
 from PySide6.QtWidgets import (
-    QApplication, QButtonGroup, QDialog, QHBoxLayout, QPlainTextEdit,
+    QApplication, QButtonGroup, QHBoxLayout, QPlainTextEdit,
     QVBoxLayout, QWidget,
 )
 
@@ -40,9 +40,7 @@ from utils.resources import get_app_icon_path
 from utils.window_helpers import bring_to_foreground
 from ui.mascot import inject_into_message_box
 
-# --------------------------------------------------------------------------- #
-# qframelesswindow 兼容性补丁
-# --------------------------------------------------------------------------- #
+# ── qframelesswindow 兼容性补丁 ──
 # PySide6 6.11.x 下，FluentWidget（及其子类：主窗口 / 各种 Fluent 弹窗）在
 # __init__ 阶段调用 WindowsFramelessWindowBase._initFrameless 时，偶发
 # `self.windowHandle()` 返回非 QWindow 对象（表现为 PySide6.QtWidgets.QWidgetItem），
@@ -148,9 +146,7 @@ class FluentModalDialog(FluentWidget):
         # 子窗口图标：继承父窗口（主窗口已加载 icon.ico），否则用根目录 icon.ico
         self.setWindowIcon(_child_window_icon(self._parent_window))
 
-    # ------------------------------------------------------------------ #
-    # 标题栏 / 居中
-    # ------------------------------------------------------------------ #
+    # ── 标题栏 / 居中 ──
     def _setup_title_bar(self):
         bar = FluentWidgetTitleBar(self)
         bar.setFixedHeight(36)
@@ -187,9 +183,7 @@ class FluentModalDialog(FluentWidget):
         self._center_on_parent()
         super().showEvent(e)
 
-    # ------------------------------------------------------------------ #
-    # 模态语义
-    # ------------------------------------------------------------------ #
+    # ── 模态语义 ──
     def accept(self):
         self._result = True
         self.close()
@@ -324,11 +318,12 @@ class FluentContentDialog(FluentModalDialog):
         self.buttonRow.addLayout(self._rightBtns)
         self.vboxLayout.addLayout(self.buttonRow)
 
-    # ------------------------------------------------------------------ #
-    # 内容区
-    # ------------------------------------------------------------------ #
-    def add_widget(self, widget, stretch=0):
-        self.contentLayout.addWidget(widget, stretch)
+    # ── 内容区 ──
+    def add_widget(self, widget, stretch=0, alignment=None):
+        if alignment is None:
+            self.contentLayout.addWidget(widget, stretch)
+        else:
+            self.contentLayout.addWidget(widget, stretch, alignment)
         return widget
 
     def add_layout(self, layout, stretch=0):
@@ -338,9 +333,7 @@ class FluentContentDialog(FluentModalDialog):
     def add_stretch(self, n=1):
         self.contentLayout.addStretch(n)
 
-    # ------------------------------------------------------------------ #
-    # 按钮
-    # ------------------------------------------------------------------ #
+    # ── 按钮 ──
     def add_button(self, text, primary=False, slot=None, right=True,
                    min_width=96):
         btn = PrimaryPushButton(text, self) if primary else PushButton(text, self)
@@ -360,9 +353,7 @@ class FluentContentDialog(FluentModalDialog):
         return self.okBtn, self.cancelBtn
 
 
-# --------------------------------------------------------------------------- #
-# 消息框（替代散落的 QMessageBox）
-# --------------------------------------------------------------------------- #
+# ── 消息框（替代散落的 QMessageBox） ──
 class _MessageDialog(FluentContentDialog):
     """无父窗口时的自绘兜底消息框（qfluentwidgets.MessageBox 必须有 parent）。"""
 
@@ -586,9 +577,7 @@ class ChoiceDialog(FluentContentDialog):
         self.accept()
 
 
-# --------------------------------------------------------------------------- #
-# 基于 MessageBoxBase 的内容对话框（对标 bili23 的 DialogBase）
-# --------------------------------------------------------------------------- #
+# ── 基于 MessageBoxBase 的内容对话框（对标 bili23 的 DialogBase） ──
 class FluentDialogBase(MessageBoxBase):
     """qfluentwidgets 原生对话框：真正的 QDialog + 遮罩 + 确定/取消按钮。
 

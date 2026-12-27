@@ -31,28 +31,25 @@ from PySide6.QtWidgets import (
 from qfluentwidgets import (
     BodyLabel, CaptionLabel, FluentIcon, FlowLayout, HyperlinkLabel,
     ImageLabel, LargeTitleLabel, LineEdit, ListWidget, PrimaryPushButton,
-    PushButton, RadioButton, SearchLineEdit, SubtitleLabel, TableWidget, TextEdit,
+    PushButton, SearchLineEdit, SubtitleLabel, TableWidget, TextEdit,
 )
 
 from utils.touch_scroll import enable_touch_scroll
 from utils.resources import resource_path
-
-from ui.fluent_dialog import FluentContentDialog
 
 from utils.i18n import tr, register
 from utils.main_thread import run_on_main
 from utils.cookie_manager import load_cookie_string
 from utils.bili_qrcode import (
     generate_qr, poll_qr,
-    SCAN_SUCCESS, SCAN_EXPIRED, SCAN_CONFIRMED, SCAN_WAITING,
+    SCAN_SUCCESS, SCAN_EXPIRED, SCAN_CONFIRMED,
 )
 
 from ui.fluent_dialog import (
     FluentContentDialog, FluentDialogBase, TopNavigationDialog,
-    msg_info, msg_warn, msg_error, msg_confirm,
+    msg_info, msg_error, msg_confirm,
 )
 from ui.list_layout import LayoutModeToggle, manager, is_compact
-from ui.select_list_view import SelectListView, _key_of
 from ui.select_dialog import PaginationMixin, SelectDialogBase
 from ui.icons import icon_pixmap
 from ui.theme import palette, get_accent
@@ -73,9 +70,7 @@ def _page():
     return w, lay
 
 
-# --------------------------------------------------------------------------- #
-# 关于
-# --------------------------------------------------------------------------- #
+# ── 关于 ──
 # 关于窗口的静态文案（同时作为 i18n 注册键，避免 tr() 与 register() 字面量不一致）
 _ABOUT_DESC = ("基于 PySide6 重构的 B 站视频下载工具，支持视频 / 番剧 / 直播录制"
                "与批量下载、弹幕字幕元数据抓取。")
@@ -85,6 +80,52 @@ _ABOUT_LINK_URL = "https://github.com/colever-Beep/BilibiliDownloader"
 # 赞赏引导静态文案（自愿、无对价；同时作为 i18n 注册键）
 _ABOUT_SPONSOR_TITLE = "支持作者（自愿）"
 _ABOUT_SPONSOR_DESC = "如果这个软件帮到了你，欢迎自愿请作者喝杯咖啡。所有赞助均为赠与，不对应任何功能。"
+
+
+class SponsorDialog(FluentDialogBase):
+    """独立赞助弹窗：基于 qfluentwidgets 原生 MessageBoxBase。
+
+    自愿赠与说明 + 赞赏码，从关于页的链接按钮进入。赞赏码按固定逻辑尺寸
+    渲染（高清位图 + DPR 缩放），始终居中留白，不再撑满窗口。
+    """
+
+    _QR_SIDE = 240  # 赞赏码逻辑边长（px），保持小巧
+
+    def __init__(self, parent=None, config=None):
+        super().__init__(parent, minimum_size=(380, 440))
+        self.config = config
+        self.setWindowTitle(tr(_ABOUT_SPONSOR_TITLE))
+
+        title = SubtitleLabel(tr(_ABOUT_SPONSOR_TITLE), self.widget)
+        self.viewLayout.addWidget(title)
+
+        note = BodyLabel(tr(_ABOUT_SPONSOR_DESC), self.widget)
+        note.setWordWrap(True)
+        self.viewLayout.addWidget(note)
+
+        qr_path = resource_path("reward_qrcode.png")
+        if qr_path and os.path.exists(qr_path):
+            pm = QPixmap(qr_path)
+            if not pm.isNull():
+                qr = ImageLabel(self.widget)
+                qr.setBorderRadius(10, 10, 10, 10)
+                # ImageLabel.setImage() 会按图片像素尺寸 setFixedSize，
+                # 因此必须在 setImage 之后再设回目标逻辑尺寸，否则会被撑大。
+                dpr = (QGuiApplication.primaryScreen().devicePixelRatio()
+                       if QGuiApplication.primaryScreen() else 1.0)
+                disp = max(2, round(2 * max(1.0, float(dpr))))
+                scaled = pm.scaled(self._QR_SIDE * disp, self._QR_SIDE * disp,
+                                   Qt.AspectRatioMode.KeepAspectRatio,
+                                   Qt.TransformationMode.SmoothTransformation)
+                try:
+                    qr.setImage(scaled)
+                except Exception:
+                    qr.setImage(pm)
+                qr.setFixedSize(self._QR_SIDE, self._QR_SIDE)
+                qr.setScaledContents(True)
+                self.viewLayout.addWidget(qr, 0, Qt.AlignmentFlag.AlignHCenter)
+
+        self.set_buttons(yes_text=tr("关闭"), hide_cancel=True)
 
 
 class AboutDialog(FluentDialogBase):
@@ -132,23 +173,14 @@ class AboutDialog(FluentDialogBase):
         self.link_lbl.setText(tr(_ABOUT_LINK_TEXT))
         self.link_lbl.setUrl(_ABOUT_LINK_URL)
         links.addWidget(self.link_lbl)
-        # 赞助入口（纯自愿、非强制）：仅在配置了 sponsor_url 时显示
-        self.sponsor_url = ""
-        try:
-            if self.config is not None:
-                self.sponsor_url = (self.config.get("sponsor_url", "") or "").strip()
-        except Exception:
-            self.sponsor_url = ""
-        if self.sponsor_url:
-            self.sponsor_lbl = HyperlinkLabel(self.widget)
-            self.sponsor_lbl.setText(tr("支持作者（自愿）"))
-            self.sponsor_lbl.setUrl(self.sponsor_url)
-            links.addWidget(self.sponsor_lbl)
-            register(self.sponsor_lbl, "支持作者（自愿）")
+        # 赞助入口（纯自愿、非强制）：链接样式按钮，点击弹出单独赞助弹窗。
+        # 不再在关于页内直接铺赞赏码（缩略图会撑高窗口），与 GitHub 仓库链接同排。
+        self.sponsor_lbl = HyperlinkLabel(self.widget)
+        self.sponsor_lbl.setText(tr(_ABOUT_SPONSOR_TITLE))
+        self.sponsor_lbl.clicked.connect(self._open_sponsor)
+        links.addWidget(self.sponsor_lbl)
+        register(self.sponsor_lbl, _ABOUT_SPONSOR_TITLE)
         self.viewLayout.addLayout(links)
-
-        # 赞赏引导（自愿、无对价）：静态文案 + 可点击放大的赞赏码缩略图
-        self._build_sponsor_section()
 
         # 简介
         desc = BodyLabel(tr(_ABOUT_DESC), self.widget)
@@ -178,66 +210,16 @@ class AboutDialog(FluentDialogBase):
         register(desc, _ABOUT_DESC)
         register(self.lic_lbl, _ABOUT_LICENSE)
 
-    def _build_sponsor_section(self):
-        """赞赏引导（自愿、无对价）：展示赞赏码缩略图（点击放大）。
-
-        文案统一走 tr()/register()；二维码来自 resource_path("reward_qrcode.png")，
-        开发态与 PyInstaller 冻结态均可取到。文件缺失时只显示文案，不报错。
-        """
-        box = QHBoxLayout()
-        box.setSpacing(14)
-        box.setContentsMargins(0, 6, 0, 6)
-
-        text_col = QVBoxLayout()
-        text_col.setSpacing(4)
-        title = BodyLabel(tr(_ABOUT_SPONSOR_TITLE), self.widget)
-        title.setFont(QFont(self.font().family(), 11, QFont.Bold))
-        note = CaptionLabel(tr(_ABOUT_SPONSOR_DESC), self.widget)
-        note.setWordWrap(True)
-        text_col.addWidget(title)
-        text_col.addWidget(note)
-        box.addLayout(text_col, 1)
-
-        qr_path = resource_path("reward_qrcode.png")
-        if qr_path and os.path.exists(qr_path):
-            thumb = ImageLabel(self.widget)
-            thumb.setFixedSize(72, 72)
-            thumb.setBorderRadius(8, 8, 8, 8)
-            thumb.setScaledContents(True)
-            thumb.setToolTip(tr("点击放大赞赏码"))
-            try:
-                thumb.setImage(QPixmap(qr_path))
-                thumb.clicked.connect(lambda: self._show_reward_qr(qr_path))
-                box.addWidget(thumb)
-            except Exception:
-                pass
-        register(title, _ABOUT_SPONSOR_TITLE)
-        register(note, _ABOUT_SPONSOR_DESC)
-        self.viewLayout.addLayout(box)
-
-    def _show_reward_qr(self, path):
-        """弹出放大版赞赏码对话框（Fluent 模态，居中于本对话框）。"""
-        try:
-            dlg = FluentContentDialog((420, 500), self, title=tr("赞赏码"))
-            lbl = ImageLabel(dlg)
-            lbl.setScaledContents(True)
-            pm = QPixmap(path)
-            if not pm.isNull():
-                lbl.setImage(pm)
-            dlg.add_widget(lbl, 1)
-            dlg.add_ok_cancel(ok_text=tr("关闭"))
-            dlg.exec()
-        except Exception:
-            pass
+    def _open_sponsor(self):
+        """打开独立赞助弹窗（自愿、无对价；赞赏码不再占据关于页空间）。"""
+        SponsorDialog(self, self.config).exec()
 
     def _open_terms(self):
         from ui.terms_dialog import TermsOfUseDialog
         TermsOfUseDialog(self, self.config).exec()
 
 
-# --------------------------------------------------------------------------- #
-# 登录（二维码 / Cookie 双页）
-# --------------------------------------------------------------------------- #
+# ── 登录（二维码 / Cookie 双页） ──
 def _save_session_cookies(session, path):
     """把 requests.Session 里的 Cookie 以 Netscape 格式落盘，供后续启动读取。"""
     lines = ["# Netscape HTTP Cookie File"]
@@ -386,9 +368,7 @@ class LoginDialog(TopNavigationDialog):
         try:
             img, key, _url = generate_qr(self.api.session)
         except Exception as e:
-            # 注意：异常变量 e 在 except 块结束即被删除，延迟回调必须当场绑定字符串；
-            # 写成 lambda: ... str(e) 会在回调真正执行时报
-            # "cannot access free variable 'e'"，从而丢掉错误提示。
+            # 延迟回调须当场绑定 str(e)：except 块结束后 e 被删除，lambda 引用会报错。
             run_on_main(lambda err=str(e): self._on_generate_error(err))
             return
         self._qr_key = key
@@ -436,9 +416,7 @@ class LoginDialog(TopNavigationDialog):
             self.api.set_cookie_string(load_cookie_string("cookies.txt"))
         except Exception as e:
             self.status_label.setText(tr("登录成功，但保存 Cookie 失败：") + str(e))
-        # 先关闭登录窗口，再异步执行成功回调（刷新侧栏 + 首次登录温馨提示），
-        # 避免温馨提示弹窗被仍可见的登录窗压在后面（此前 on_success 先跑、登录窗
-        # 尚未关，提示框父窗口是主窗口、被置顶的登录窗盖住）。
+        # 先关登录窗再跑成功回调，避免温馨提示被仍可见的登录窗盖住。
         self.accept()
         if self.on_success:
             cb = self.on_success
@@ -453,9 +431,7 @@ class LoginDialog(TopNavigationDialog):
         super().closeEvent(e)
 
 
-# --------------------------------------------------------------------------- #
-# 搜索（综合 / 音乐）
-# --------------------------------------------------------------------------- #
+# ── 搜索（综合 / 音乐） ──
 class SearchDialog(PaginationMixin, SelectDialogBase):
     """B 站综合搜索 / 音乐搜索窗口（Fluent 版，复用分页逻辑）。
 
@@ -573,9 +549,7 @@ class SearchDialog(PaginationMixin, SelectDialogBase):
         super().closeEvent(ev)
 
 
-# --------------------------------------------------------------------------- #
-# 解析记录（本地 history.txt）
-# --------------------------------------------------------------------------- #
+# ── 解析记录（本地 history.txt） ──
 def _read_parse_records(path="history.txt"):
     """解析 history.txt：每行 "时间 | URL | 标题 | 来源"。返回 list[dict]。"""
     records = []
@@ -702,9 +676,7 @@ class ParseRecordsDialog(FluentContentDialog):
             msg_error(self, tr("写入解析记录失败：{}").format(str(e)))
 
 
-# --------------------------------------------------------------------------- #
-# 批量解析
-# --------------------------------------------------------------------------- #
+# ── 批量解析 ──
 class BatchParseDialog(FluentContentDialog):
     """多行链接批量解析：每行一个 URL，确认后交给 on_parse(lines)。"""
 
@@ -739,9 +711,7 @@ class BatchParseDialog(FluentContentDialog):
         self.accept()
 
 
-# --------------------------------------------------------------------------- #
-# 日志窗口
-# --------------------------------------------------------------------------- #
+# ── 日志窗口 ──
 class LogWindow(FluentContentDialog):
     """展示 download.log 内容，可刷新 / 清空。"""
 
@@ -797,9 +767,7 @@ class LogWindow(FluentContentDialog):
         self._load()
 
 
-# --------------------------------------------------------------------------- #
-# 直播中心（热门 / 搜索）
-# --------------------------------------------------------------------------- #
+# ── 直播中心（热门 / 搜索） ──
 class _LiveRoomCard(QFrame):
     """直播中心「详细」布局的单个直播间卡片（B 站风格：封面 + 标题 + UP + 在线）。
 
@@ -998,9 +966,7 @@ class LiveCenterDialog(FluentContentDialog):
 
         self._load_hot()
 
-    # ------------------------------------------------------------------ #
-    # 渲染：详细(网格) / 精简(列表)
-    # ------------------------------------------------------------------ #
+    # ── 渲染：详细(网格) / 精简(列表) ──
     def _fill(self, rooms, label):
         self._rooms = list(rooms)
         if not rooms:
@@ -1073,9 +1039,7 @@ class LiveCenterDialog(FluentContentDialog):
         area = r.get("area_name", "")
         return f"{title}  ·  {uname}  ·  {online}  ·  {area}"
 
-    # ------------------------------------------------------------------ #
-    # 选择 / 操作
-    # ------------------------------------------------------------------ #
+    # ── 选择 / 操作 ──
     def _on_list_pick(self, item):
         self._current_room = item.data(Qt.UserRole)
 
@@ -1197,9 +1161,7 @@ class LiveCenterDialog(FluentContentDialog):
         super().closeEvent(ev)
 
 
-# --------------------------------------------------------------------------- #
-# 录制直播（按房间链接 / ID）
-# --------------------------------------------------------------------------- #
+# ── 录制直播（按房间链接 / ID） ──
 class LiveRecordDialog(FluentContentDialog):
     """按直播间链接或房间号直接开始录制。"""
 
@@ -1233,9 +1195,7 @@ class LiveRecordDialog(FluentContentDialog):
         self.accept()
 
 
-# --------------------------------------------------------------------------- #
-# 收藏夹选择（我的收藏夹 -> 先选具体哪个收藏夹）
-# --------------------------------------------------------------------------- #
+# ── 收藏夹选择（我的收藏夹 -> 先选具体哪个收藏夹） ──
 class FavFolderDialog(FluentContentDialog):
     """选择一个收藏夹：先拉取用户的收藏夹列表，单击选中后「确定」/双击即回调 on_select(media_id, title)。
 

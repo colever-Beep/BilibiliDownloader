@@ -558,9 +558,7 @@ class DownloadEngine:
             base_dir = normalize_download_path(base_dir)
             self.config.config["download_path"] = base_dir
 
-            # ---- 按视频种类自动分文件夹 ----
-            # create_folder（默认开）：在下载根目录下建 <种类>/ 子目录，
-            # 例如 视频/ 番剧/ 直播/ 音频/ 等。关闭则全部平铺到根目录（旧行为）。
+            # create_folder（默认开）按种类建 <种类>/ 子目录，关闭则平铺到根目录。
             folder = ""
             if self.config.get("create_folder", True):
                 folder = self._classify_folder(task)
@@ -686,12 +684,8 @@ class DownloadEngine:
                     self.logger.log(f"附加内容处理失败：{str(e)}")
                 # 内嵌封面后，按设置删除原封面文件
                 self._delete_embedded_cover(-1, out_dir, safe_title, separate)
-                # ✅ 下载完成：仅标记状态，不从队列移除。
-                # queue_view 依赖本条留在队列里才能归入「下载完成」分组
-                # （_group_for_status 按 status 归类），且其右键菜单支持
-                # 「打开文件位置 / 删除」。若此处 del self.queue[i]，UI 永远
-                # 收不到该任务 —— 切到「下载完成」标签时列表为空。
-                # 清理交给 UI 的删除动作（do_action 'del'）或新批次开始时进行。
+                # 下载完成仅标记状态、不从队列移除：queue_view 依赖它归入
+                # 「下载完成」分组并提供右键菜单；清理交给 UI 删除动作或新批次。
                 task["status"] = "completed"
                 result = "completed"
             self._notify_status()  # 通知 UI 更新

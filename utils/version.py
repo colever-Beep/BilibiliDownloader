@@ -14,8 +14,8 @@ import re
 # 应用名（同时用于窗口标题、关于页、更新日志来源标识）
 APP_NAME = "BilibiliDownloader"
 
-# 当前版本（四段式纯数字）；v2.3.0 次重要功能更新（入队前可用性检查、宣传片等）
-APP_VERSION = "2.3.0"
+# 当前版本（三段式纯数字）；v2.4.0 次重要功能更新（设置功能同步、界面细节修复等）
+APP_VERSION = "2.4.0"
 
 # GitHub 仓库（更新检查与「主页」链接的来源）
 GITHUB_REPO = "colever-Beep/BilibiliDownloader"

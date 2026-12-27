@@ -15,7 +15,6 @@ import sys
 import threading
 
 from PySide6.QtCore import Qt, QTimer, QEvent, QSize
-from PySide6.QtGui import QIcon
 from utils.main_thread import init_main_thread_bridge, run_on_main
 from PySide6.QtWidgets import (
     QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QLabel,
@@ -27,31 +26,23 @@ from qfluentwidgets import (
 
 from ui.sidebar import NavigationBar
 from ui.queue_view import QueueView, _set_progress_bar
-from ui.select_dialog import SelectDialog, PaginatedSelectDialog
-from ui.episode_select_dialog import EpisodeSelectDialog
+from ui.select_dialog import PaginatedSelectDialog
 from ui.sequential_select import SequentialSelectSession
-from ui.following_dialog import FollowingDialog
 from ui.download_options_dialog import DownloadOptionsDialog
 from ui.fluent_dialog import (
     ChoiceDialog, msg_info, msg_warn, msg_error, msg_confirm, msg_success,
     msg_warn_scrollable,
 )
 from utils.window_helpers import bring_to_foreground
-from ui.dialogs import (AboutDialog, LoginDialog,
-                       ParseRecordsDialog, BatchParseDialog, LogWindow,
-                       LiveRecordDialog)
+from ui.dialogs import AboutDialog, LoginDialog, ParseRecordsDialog, BatchParseDialog, LogWindow
 from ui.live_record_window import LiveRecordWindow
 from ui.content_pages import (
     BrowsePage, FollowingPage, FavFolderPage, LiveCenterPage,
 )
 from ui.feedback_page import FeedbackPage
-from ui.theme import (
-    set_accent, get_accent, apply_appearance, DEFAULT_ACCENT,
-    set_root_window,
-)
+from ui.theme import set_accent, apply_appearance, DEFAULT_ACCENT
 from ui.list_layout import LayoutModeToggle
-from download_engine import DownloadEngine
-from utils.i18n import tr, register, set_language, retranslate_all, LANGUAGES
+from utils.i18n import tr, register, set_language, retranslate_all
 from utils.helpers import (
     resolve_short_url, duration_to_seconds, add_history_entry,
     open_in_browser, send_windows_notification,
@@ -410,9 +401,7 @@ class MainWindow:
         # 多段 / 混合类型：进入顺序选集会话
         self._start_sequential_selection(containers, normals)
 
-    # ------------------------------------------------------------------ #
-    # 顺序选集会话（多类型混合 / 多个有分集容器）
-    # ------------------------------------------------------------------ #
+    # ── 顺序选集会话（多类型混合 / 多个有分集容器） ──
     def _start_sequential_selection(self, containers, normals=None):
         """为每个有分集容器建立一个段，按顺序解析并让用户逐个勾选分集。
 
@@ -798,9 +787,7 @@ class MainWindow:
             return
         if isinstance(val, SystemExit):
             return
-        # 退出流程中的任何异常都不再弹模态错误框：此时弹框会让主界面冻住
-        # （用户表现为"点击退出后卡很久"），且真正的退出已由 quit_app 的
-        # finally 兜底完成。只打印到控制台便于排查。
+        # 退出异常不弹模态框（会冻住界面），退出由 quit_app finally 兜底，仅打印日志。
         if getattr(self, "_quitting", False):
             import traceback as _tb2
             print("[退出阶段异常]", "".join(_tb2.format_exception(exc, val, tb)))
@@ -829,11 +816,8 @@ class MainWindow:
         self.tray.hide_window()
 
     def closeEvent(self, ev):
-        # 关键：绝不在 closeEvent 内直接 exec() 模态弹窗。那样会跑「嵌套事件循环」，
-        # 与窗口关闭时序冲突——Windows 下表现为「点完选项后界面冻住几秒（未响应）」，
-        # 冻结期间主窗口关闭流程被打断/兜底，最终连带把程序关掉（用户感知为卡一下就退出）。
-        # 正确做法：未设置过关闭方式时先 ignore 本次关闭，再用 singleShot 在「主线事件循环」
-        # 里弹询问窗（bili23 同款），由用户选择再决定最小化到托盘或退出；已设置的则直接走。
+        # 绝不在 closeEvent 内 exec() 模态框（嵌套事件循环会冻住界面）：
+        # 未设置关闭方式时先 ignore，再用 singleShot 在主线事件循环弹询问窗。
         behavior = self.config.get("close_behavior", "")
         if behavior == "tray":
             ev.ignore()
@@ -1486,9 +1470,7 @@ class MainWindow:
             pw.x() + (pw.width() - self.settings_window.width()) // 2,
             pw.y() + (pw.height() - self.settings_window.height()) // 2)
         self.settings_window.show()
-        # 独立窗口需显式抢焦点，否则 show() 后焦点仍停留在主窗口（设置页被压在下面）。
-        # 用 bring_to_foreground 替代裸 raise_()/activateWindow()，避免 Windows 前台锁
-        # 导致「看得见点不动」并播放系统提示音（叮）。
+        # 独立窗口用 bring_to_foreground 抢焦点，避免裸 raise_() 的前台锁与「叮」声。
         bring_to_foreground(self.settings_window)
 
     # ---------- 开机自动检查更新（参照 ClassIsland 更新逻辑与界面）----------
@@ -1703,10 +1685,7 @@ class MainWindow:
             self.logger.log(f"应用 Mica 窗口效果失败：{exc}")
 
     def apply_theme_from_config(self):
-        # 单次合并应用强调色 + 明暗（set_accent/apply_appearance 各自都会触发
-        # 全应用 re-polish，逐个调用会造成双倍卡顿）；值未变化时内部直接跳过。
-        # appearance/accent 支持 "system"（跟随 Windows），解析后比较，
-        # 配合定时轮询即可在系统主题变化时自动跟随。
+        # 合并应用强调色+明暗避免双倍 re-polish；"system" 跟随 Windows，配合轮询自动切换。
         from ui.theme import apply_theme
         changed = apply_theme(self.config.get("accent_color", DEFAULT_ACCENT),
                               self.config.get("appearance", "dark"))
@@ -1759,9 +1738,7 @@ class MainWindow:
             self._switch_to(self.feedback_page)
 
     def load_folder_videos(self, media_id, folder_title=None):
-        # 未指定具体收藏夹（侧边栏点击「我的收藏夹」时 media_id 为 None）：
-        # 先让用户从收藏夹列表里挑一个，再据此拉取其视频。
-        # folder_title：由收藏夹选择页回传的收藏夹名称，用于页头标题（可为 None）。
+        # media_id 为 None 时先让用户选收藏夹再拉取；folder_title 用于页头标题。
         if not media_id:
             self._select_favorite_folder()
             return
@@ -2042,8 +2019,19 @@ class MainWindow:
                 item.get("url", ""), item.get("title", ""), item.get("duration", 0),
                 item.get("publish_time", ""), item.get("view_count", 0),
                 item.get("like_count", 0), item.get("favorite_count", 0),
-                item.get("thumbnail", ""), item.get("uploader", ""), item.get("category", "")))
-        add_cnt = self.engine.add_tasks_batch(tasks)
+                item.get("thumbnail", ""), item.get("uploader", ""), item.get("category", ""),
+                item.get("number", item.get("index", ""))))
+        duplicate_mode = self.config.get("duplicate_download_resolution", "skip")
+        allow_duplicates = duplicate_mode == "allow"
+        if duplicate_mode == "ask" and self.engine.has_active_duplicates(tasks):
+            allow_duplicates = msg_confirm(
+                self.window,
+                tr("队列中已有相同链接的任务，是否仍然添加？"),
+                tr("重复下载"),
+                ok_text=tr("仍然添加"),
+                cancel_text=tr("跳过重复项"),
+            )
+        add_cnt = self.engine.add_tasks_batch(tasks, allow_duplicates=allow_duplicates)
         self.logger.log(f"已添加 {add_cnt} 个视频到下载队列")
         self._on_queue_status(self.engine.queue)
 
@@ -2090,22 +2078,28 @@ class MainWindow:
     def _add_videos_direct(self, video_list):
         self._enqueue_with_check(video_list)
 
-    def open_search(self):
+    def _open_search_page(self, source="all"):
+        """综合搜索与 bilibili音乐 本质相同（WBI 视频搜索），合并为同一搜索页，
+        通过来源下拉切换；侧边栏两个入口都进入此页并选中对应来源。
+        """
         self.browse_page.set_on_confirm(self._route_search_selected)
         self.browse_page.configure_search(
             "搜索 B站", self.api.get_search_results,
-            "输入关键词后回车或点击搜索")
+            "输入关键词后回车或点击搜索",
+            source_key=source,
+            source_choices=[
+                ("all", "搜索 B站", self.api.get_search_results),
+                ("music", "bilibili音乐", self.api.get_music_search_results),
+            ])
+        # 两个来源共用同一联想接口（联想词为通用热词）
         self.browse_page.set_suggest_fn(self.api.get_search_suggest)
         self._switch_to(self.browse_page)
 
+    def open_search(self):
+        self._open_search_page("all")
+
     def open_music_search(self):
-        self.browse_page.set_on_confirm(self._route_search_selected)
-        self.browse_page.configure_search(
-            "bilibili音乐", self.api.get_music_search_results,
-            "输入关键词后回车或点击搜索")
-        # 音乐搜索也用同一联想接口（联想词为通用热词）
-        self.browse_page.set_suggest_fn(self.api.get_search_suggest)
-        self._switch_to(self.browse_page)
+        self._open_search_page("music")
 
     def _route_search_selected(self, selected):
         if not selected:
@@ -2218,6 +2212,9 @@ class MainWindow:
             self.logger.log("该分类下无分集")
             msg_info(self.window, tr("该分类下无分集"), tr("提示"))
             return
+        for item in episode_list:
+            item.setdefault("_auto_select_group", "bangumi")
+            item.setdefault("_auto_select_target", False)
         # 2.1.0：分集选择内联到主界面；标题显示所属视频标题（如有）
         self.browse_page.set_on_confirm(self._browse_confirm)
         if parent_title:
@@ -2432,7 +2429,15 @@ class MainWindow:
             except Exception as e:
                 self.logger.log(f"窗口自适应屏幕失败：{e}")
             self._fitted_once = True
-        self.window.show()
+        from PySide6.QtWidgets import QSystemTrayIcon
+        if (self.config.get("silent_start", False)
+                and self.config.get("accepted_terms", False)
+                and QSystemTrayIcon.isSystemTrayAvailable()):
+            self.window.hide()
+            self.tray.hide_window()
+        else:
+            self.window.show()
+        self._apply_mica()
         # 首次启动（尚未同意《用户协议》）先弹协议，不接受则退出
         if not self.config.get("accepted_terms", False):
             QTimer.singleShot(0, self.show_terms_of_use)

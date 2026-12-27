@@ -20,19 +20,19 @@ import sys
 from PySide6.QtCore import Qt, QUrl, QTimer
 from PySide6.QtGui import QColor, QDesktopServices
 from PySide6.QtWidgets import (QApplication, QFileDialog, QScrollArea, QWidget,
-                             QVBoxLayout, QHBoxLayout, QLabel, QDialog,
-                             QFormLayout, QDialogButtonBox)
+                             QVBoxLayout, QHBoxLayout, QLabel, QFormLayout)
 
 from utils.i18n import tr, LANGUAGES, register
 from utils.touch_scroll import enable_touch_scroll
 from ui.icons import FluentIcon, icon_pixmap
 from ui.theme import get_accent, set_accent
+from ui.fluent_dialog import FluentDialogBase
 from utils.updater import (
     UpdateService, UpdateStatus, CHANNEL_STABLE, CHANNEL_BETA,
     UPDATE_MODE_NEVER, UPDATE_MODE_NOTIFY, UPDATE_MODE_DOWNLOAD, UPDATE_MODE_INSTALL,
     MIRRORS, MIRROR_GITHUB, MIRROR_CUSTOM,
 )
-from utils.version import APP_VERSION, GITHUB_HOMEPAGE
+from utils.version import APP_VERSION
 from config import DEFAULT_CONFIG
 
 # qfluentwidgets 是本窗口的必需依赖；缺失时本窗口不可用（与 ui.icons 的降级策略一致）。
@@ -40,7 +40,7 @@ from qfluentwidgets import (
     MSFluentWindow, NavigationItemPosition, SettingCard, SettingCardGroup,
     SwitchButton, ComboBox, PushButton, PrimaryPushButton, SpinBox, LineEdit,
     ColorPickerButton, PushSettingCard, ExpandGroupSettingCard,
-    ProgressBar, TextBrowser, InfoBar, InfoBarPosition,
+    ProgressBar, TextBrowser, InfoBar,
 )
 from qfluentwidgets.components.settings.expand_setting_card import GroupWidget
 
@@ -141,11 +141,8 @@ class SettingsWindow(MSFluentWindow):
 
     def __init__(self, parent, config, on_language_change, on_settings_changed, preview_theme,
                  on_open_logs=None, on_stay_on_top=None):
-        # 必须以独立顶层窗口（parent=None）创建，否则在 Windows 下会成为主窗口的
-        # 「被拥有窗口（owned window）」——最小化/关闭/拖动/任务栏都会和主界面耦合同步，
-        # 表现为「设置页与主界面绑定、操作互相影响」。改为独立窗口后拥有自己的任务栏
-        # 入口与独立的关闭/最小化/拖动行为；与主窗口的通信仍通过下方注入的回调完成。
-        # main_window 引用仅用于未来可能需要的居中/对齐，不构成 Qt 父子关系。
+        # 独立顶层窗口（parent=None）：否则 Windows owned window 会与主界面
+        # 的关闭/最小化/拖动耦合；通信只走下方注入的回调。
         self.main_window = parent
         super().__init__(None)
         self.config = config
@@ -163,10 +160,7 @@ class SettingsWindow(MSFluentWindow):
         self._combo_retrans = []
         self._lang_rev = {v: k for k, v in LANGUAGES.items()}
 
-        # 主题（明暗 + 强调色）由 ui.theme 全局管理，主窗口启动时已 apply_theme，
-        # qfluentwidgets 的 setTheme / setThemeColor 是全局状态，子窗口自动继承。
-        # 早期这里同步调用 setTheme+setThemeColor（各约 200ms），导致设置窗口
-        # 构造耗时 360ms+、打开明显卡顿——已移除，主题统一走 ui.theme 模块。
+        # 主题由 ui.theme 全局管理，子窗口自动继承；勿在此裸调 setTheme/setThemeColor。
 
         self.setWindowTitle(tr("设置"))
         self.resize(900, 640)
@@ -190,10 +184,8 @@ class SettingsWindow(MSFluentWindow):
         except Exception:
             pass
 
-        # 分类子界面懒构建：首屏「基本设置」同步建好立即显示，其余四页放到
-        # show() 之后的逐帧空闲时间构建（每帧一页 qfluentwidgets 卡片组，约 40ms）。
-        # 五页同步全建的固有成本约 170ms，是设置窗口首次打开卡顿的主因；分帧后
-        # 窗口能立刻显示首屏，后续页在用户阅读首屏期间后台补齐，感知延迟大幅降低。
+        # 分帧懒构建：首屏同步建好立即显示，其余四页 show() 后每帧建一页，
+        # 避免五页同步全建（约 170ms）导致首次打开卡顿。
         self._page_builders = {
             "basic": (self._build_basic, "SETTING", "基本设置"),
             "download": (self._build_download, "DOWNLOAD", "下载"),
@@ -269,9 +261,7 @@ class SettingsWindow(MSFluentWindow):
         if getattr(self, "_pages_pending", None):
             QTimer.singleShot(0, self._process_pending_pages)
 
-    # ------------------------------------------------------------------ #
-    # 构造辅助
-    # ------------------------------------------------------------------ #
+    # ── 构造辅助 ──
     def _group(self, title_key):
         g = SettingCardGroup(tr(title_key), self)
         self._groups.append((g, title_key))
@@ -433,9 +423,7 @@ class SettingsWindow(MSFluentWindow):
         except Exception:
             pass
 
-    # ------------------------------------------------------------------ #
-    # 分类构建
-    # ------------------------------------------------------------------ #
+    # ── 分类构建 ──
     def _build_basic(self):
         w = _SubInterface(self)
         g = self._group("基本设置")
@@ -584,37 +572,27 @@ class SettingsWindow(MSFluentWindow):
         return w
 
     def _show_auto_select_conditions(self):
-        dialog = QDialog(self)
+        dialog = FluentDialogBase(self, minimum_size=(440, 260))
         dialog.setWindowTitle(tr("自动选择条件"))
-        dialog.setMinimumWidth(420)
-        layout = QVBoxLayout(dialog)
         form = QFormLayout()
         rows = {}
         conditions = self.config.get("auto_select_conditions", {})
         if not isinstance(conditions, dict):
             conditions = {}
         for key, label, choices in (
-            ("user_uploads", "解析投稿视频时",
-             ["只选择与链接对应的视频", "选择全部视频"]),
-            ("bangumi", "解析番剧或课程时",
-             ["只选择与链接对应的分集", "选择全部分集"]),
+            ("user_uploads", "解析投稿视频时", ["只选择与链接对应的视频", "选择全部视频"]),
+            ("bangumi", "解析番剧或课程时", ["只选择与链接对应的分集", "选择全部分集"]),
             ("other", "解析其他类型时", ["手动选择", "自动全选"]),
         ):
-            combo = ComboBox(dialog)
+            combo = ComboBox(dialog.widget)
             combo.addItems([tr(choice) for choice in choices])
             choice = conditions.get(key, 0)
-            combo.setCurrentIndex(
-                choice if type(choice) is int and choice in (0, 1) else 0)
+            combo.setCurrentIndex(choice if type(choice) is int and choice in (0, 1) else 0)
             form.addRow(tr(label), combo)
             rows[key] = combo
-        layout.addLayout(form)
-        buttons = QDialogButtonBox(
-            QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel,
-            parent=dialog)
-        buttons.accepted.connect(dialog.accept)
-        buttons.rejected.connect(dialog.reject)
-        layout.addWidget(buttons)
-        if dialog.exec() != QDialog.DialogCode.Accepted:
+        dialog.viewLayout.addLayout(form)
+        dialog.set_buttons(yes_text=tr("确定"), cancel_text=tr("取消"))
+        if not dialog.exec():
             return
         try:
             self.config.set("auto_select_conditions", {
@@ -832,9 +810,7 @@ class SettingsWindow(MSFluentWindow):
                 register(button, label)
         return w
 
-    # ------------------------------------------------------------------ #
-    # 更新（参照 ClassIsland 的更新逻辑与界面）
-    # ------------------------------------------------------------------ #
+    # ── 更新（参照 ClassIsland 的更新逻辑与界面） ──
     def _build_update(self):
         """构建「更新」分类子界面，复刻 ClassIsland UpdateSettingsPage 的布局：
 
@@ -905,9 +881,7 @@ class SettingsWindow(MSFluentWindow):
         w.vbox.addWidget(prog)
         self._register_card(prog, "正在检查更新…", "")
 
-        # ---- 错误卡片（失败时显示）----
-        # qfluentwidgets 的 FluentIcon 没有 WARNING 成员，用 INFO 代替
-        # （_icon 的 getattr 兜底会退化成 SETTING 图标，语义不符）。
+        # 错误卡片：FluentIcon 无 WARNING，用 INFO 代替。
         err = SettingCard(_icon("INFO"), tr("更新时发生错误"), tr(""), self)
         self._update_err_card = err
         self._update_err_text = QLabel("", self)
@@ -987,9 +961,7 @@ class SettingsWindow(MSFluentWindow):
         QTimer.singleShot(0, self._update_check)
         return w
 
-    # ------------------------------------------------------------------ #
-    # 更新：状态/交互回调
-    # ------------------------------------------------------------------ #
+    # ── 更新：状态/交互回调 ──
     def _update_set_header(self, title, content="", icon_name="UPDATE"):
         try:
             self._update_header.titleLabel.setText(title)
@@ -1171,9 +1143,7 @@ class SettingsWindow(MSFluentWindow):
         except Exception:
             pass
 
-    # ------------------------------------------------------------------ #
-    # 百宝箱（娱乐功能）入口：全部懒加载，未使用时零开销
-    # ------------------------------------------------------------------ #
+    # ── 百宝箱（娱乐功能）入口：全部懒加载，未使用时零开销 ──
     def _open_custom_download(self):
         from ui.toolbox import CustomDownloadDialog
         CustomDownloadDialog(self, self.config).exec()
@@ -1242,9 +1212,7 @@ class SettingsWindow(MSFluentWindow):
             except Exception:
                 pass
 
-    # ------------------------------------------------------------------ #
-    # 交互回调
-    # ------------------------------------------------------------------ #
+    # ── 交互回调 ──
     def _set(self, key, val, callback=True):
         try:
             self.config.set(key, val)
@@ -1270,9 +1238,7 @@ class SettingsWindow(MSFluentWindow):
             self.config.set("appearance", val)
         except Exception:
             pass
-        # 主题切换统一走 ui.theme（_preview_theme → apply_appearance → 防抖提交）。
-        # 早期此处又裸调 qfluentwidgets.setTheme（约 200ms 全量重绘），既绕过
-        # 主题模块防抖又造成「切换一次重绘两遍」，是外观切换卡顿的根因——已移除。
+        # 主题切换统一走 ui.theme（apply_appearance 防抖）；勿裸调 setTheme。
         try:
             self._preview_theme({"appearance": val})
         except Exception:
@@ -1411,9 +1377,7 @@ class SettingsWindow(MSFluentWindow):
         if path and os.path.isdir(path):
             QDesktopServices.openUrl(QUrl.fromLocalFile(path))
 
-    # ------------------------------------------------------------------ #
-    # 多语言刷新（导航 / 卡片组 / 卡片标题）
-    # ------------------------------------------------------------------ #
+    # ── 多语言刷新（导航 / 卡片组 / 卡片标题） ──
     @staticmethod
     def _set_card_title(card, text):
         try:

@@ -191,7 +191,7 @@ DEFAULT_CONFIG = {
     # ---- 反馈 / 赞助 ----
     "feedback_proxy_url": "",             # 反馈代理端点（可选）。配置后提交反馈直接 POST 建 Issue（免登录）；
                                           # 留空则回退到「打开预填 GitHub Issue 页」，由用户手动点发布。
-    "sponsor_url": "",                    # 赞助页面链接（纯自愿，非强制；空则关于页不显示赞助入口）
+    "sponsor_url": "",                    # 赞助页面链接（保留字段；关于页现改为链接按钮弹出赞赏码，纯自愿）
 
     "quality_rules": {
         "8K":  "bestvideo[height<=4320][vcodec^=avc]+bestaudio[acodec^=mp4a]/best[height<=4320]",
