@@ -127,7 +127,7 @@ PlayResY: {height}
 
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
-Style: Danmaku,{font},{size},&H{alpha}FFFFFF,&H{alpha}FFFFFF,&H{alpha}000000,&H{alpha}000000,0,0,0,0,100,100,0,0,1,1,0,7,0,0,0,1
+Style: Danmaku,{font},{size},&H{alpha}FFFFFF,&H{alpha}FFFFFF,&H{alpha}000000,&H{alpha}000000,0,0,0,0,100,100,0,0,1,{outline},{shadow},7,0,0,0,1
 
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
@@ -174,7 +174,8 @@ class _StaticTrack:
 
 
 def danmaku_to_ass(xml_text, title="", width=1920, height=1080,
-                   font="微软雅黑", font_size=38, opacity=0.85, display_area=0.6):
+                   font="微软雅黑", font_size=38, opacity=0.85, display_area=0.6,
+                   outline=1, shadow=0):
     """把 B 站弹幕 XML 转成 ASS 字幕（滚动 / 顶部 / 底部三类，自动分轨防重叠）。"""
     items = parse_danmaku_xml(xml_text)
     line_height = font_size + 4
@@ -248,6 +249,10 @@ def danmaku_to_ass(xml_text, title="", width=1920, height=1080,
             )
         )
 
+    font = str(font).replace(",", " ").replace("\r", " ").replace("\n", " ").strip()
+    font = font or "微软雅黑"
+    font_size = max(8, min(120, int(font_size)))
+    opacity = max(0.1, min(1.0, float(opacity)))
     alpha = f"{int((1.0 - opacity) * 255):02X}"
     return _ASS_TEMPLATE.format(
         title=title or "Danmaku",
@@ -255,6 +260,8 @@ def danmaku_to_ass(xml_text, title="", width=1920, height=1080,
         height=height,
         font=font,
         size=font_size,
+        outline=max(0, min(10, int(outline))),
+        shadow=max(0, min(10, int(shadow))),
         alpha=alpha,
         dialogues="\n".join(dialogues),
     )
@@ -319,6 +326,9 @@ def srt_to_ass(srt_text, title="", font="微软雅黑", font_size=54):
         lines.append(
             f"Dialogue: 0,{_fmt_ass_time(item['start'])},{_fmt_ass_time(item['end'])},Default,,0,0,0,,{text}"
         )
+    font = str(font).replace(",", " ").replace("\r", " ").replace("\n", " ").strip()
+    font = font or "微软雅黑"
+    font_size = max(8, min(120, int(font_size)))
     return _SUB_ASS_TEMPLATE.format(
         title=title or "Subtitle", font=font, size=font_size, dialogues="\n".join(lines)
     )
@@ -342,11 +352,11 @@ def srt_to_json(srt_text):
     return json.dumps(parse_srt(srt_text), ensure_ascii=False, indent=2)
 
 
-def convert_subtitle(srt_text, target_format, title=""):
+def convert_subtitle(srt_text, target_format, title="", font="微软雅黑", font_size=54):
     """按目标格式转换字幕，返回 (内容, 扩展名)。"""
     target = (target_format or "srt").lower()
     if target == "ass":
-        return srt_to_ass(srt_text, title), "ass"
+        return srt_to_ass(srt_text, title, font, font_size), "ass"
     if target == "lrc":
         return srt_to_lrc(srt_text), "lrc"
     if target == "txt":

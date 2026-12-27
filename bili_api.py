@@ -12,11 +12,17 @@ from urllib.parse import urlencode
 import concurrent.futures  # 确保导入
 from utils.helpers import duration_to_seconds
 
+DEFAULT_USER_AGENT = (
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+    "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+)
+
 class BiliAPI:
     def __init__(self, cookie_string="", validate=True):
         self.session = requests.Session()
+        self.default_user_agent = DEFAULT_USER_AGENT
         self.session.headers.update({
-            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+            "User-Agent": self.default_user_agent,
             "Referer": "https://www.bilibili.com/",
             "Origin": "https://www.bilibili.com",
             "Sec-Fetch-Site": "same-origin",
@@ -41,6 +47,10 @@ class BiliAPI:
         
         if cookie_string:
             self.set_cookie_string(cookie_string, validate=validate)
+
+    def set_user_agent(self, user_agent=""):
+        """Update the default User-Agent used by API requests."""
+        self.session.headers["User-Agent"] = str(user_agent or "").strip() or self.default_user_agent
 
     def clear_all_cookies(self):
         self.session.cookies.clear()

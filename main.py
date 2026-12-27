@@ -45,6 +45,9 @@ def main():
     config = ConfigManager()
     # 应用已保存的界面语言
     set_language(config.get("language", "zh_CN"))
+    scale = str(config.get("display_scaling", "system"))
+    if scale in {"1.0", "1.25", "1.5", "1.75", "2.0"}:
+        os.environ["QT_SCALE_FACTOR"] = scale
 
     # 列表布局模式（详细 / 精简）持久化注入，供所有列表窗口共享
     from ui.list_layout import set_config
@@ -106,6 +109,7 @@ def main():
     # 托盘出现之前（"启动到出托盘很慢"）。校验改为窗口显示后的后台线程。
     cookie_str = load_cookie_string("cookies.txt") if os.path.exists("cookies.txt") else ""
     bili_api = BiliAPI(cookie_str, validate=False)
+    bili_api.set_user_agent(config.get("user_agent", ""))
     if cookie_str:
         logger.log("已解析本地 Cookie，登录态正在后台校验")
     else:

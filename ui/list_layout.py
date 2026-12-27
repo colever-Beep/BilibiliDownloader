@@ -47,13 +47,23 @@ class ListLayoutManager:
                 m = v
         except Exception:
             m = _DETAILED
+        changed = m != self._mode
         self._mode = m
+        if changed:
+            for cb in list(self._callbacks):
+                try:
+                    cb(m)
+                except Exception:
+                    pass
 
     # ------------------------------------------------------------------ #
     # 读写
     # ------------------------------------------------------------------ #
     def get_mode(self):
         return self._mode
+
+    def get_config(self):
+        return self._config
 
     def is_compact(self):
         return self._mode == _COMPACT
@@ -95,6 +105,10 @@ manager = ListLayoutManager()
 # --------------------------------------------------------------------------- #
 def get_mode():
     return manager.get_mode()
+
+
+def get_config():
+    return manager.get_config()
 
 
 def is_compact():

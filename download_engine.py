@@ -44,6 +44,7 @@ class DownloadEngine:
                     return False
             task = {
                 "id": str(uuid.uuid4()),
+                "number": len(self.queue) + 1,
                 "url": url,
                 "title": title,
                 "status": "waiting",
@@ -180,6 +181,8 @@ class DownloadEngine:
                 self._session_activity = True
     def _send_notification(self, completed, failed, cancelled):
         """发送下载完成通知"""
+        if not self.config.get("show_notification", True):
+            return
         # 构建通知内容
         title = "🎬 B站下载器 - 下载完成"
         
@@ -196,19 +199,48 @@ class DownloadEngine:
         
         # 发送通知（显示8秒）
         send_windows_notification(title, status, duration=8)
-    def add_tasks_batch(self, tasks):
+    def has_active_duplicates(self, tasks):
+        """判断待添加列表中是否有仍处于活动状态的相同链接。"""
+        urls = {task[0] for task in tasks if task and task[0]}
+        with self._lock:
+            return any(
+                item.get("url") in urls
+                and item.get("status") not in ("completed", "cancelled")
+                for item in self.queue
+            )
+
+    def add_tasks_batch(self, tasks, allow_duplicates=False):
         """tasks: list of (url, title, duration, publish_time, view_count, like_count,
         favorite_count, thumbnail, uploader, category?)"""
         with self._lock:
             added = 0
+            numbering_type = self.config.get("numbering_type", "batch")
+            try:
+                global_number = max(
+                    1, int(self.config.get("global_starting_number", 1)))
+            except (TypeError, ValueError):
+                global_number = 1
             for task_data in tasks:
                 url = task_data[0]
                 exists = any(item["url"] == url
                             and item.get("status") not in ("completed", "cancelled")
                             for item in self.queue)
-                if not exists:
+                if allow_duplicates or not exists:
+                    parse_number = (
+                        task_data[10] if len(task_data) > 10
+                        and task_data[10] not in (None, "") else None
+                    )
+                    if numbering_type == "parse":
+                        number = parse_number if parse_number is not None else added + 1
+                    elif numbering_type == "global":
+                        number = global_number + added
+                    elif numbering_type == "batch":
+                        number = added + 1
+                    else:
+                        number = parse_number if parse_number is not None else len(self.queue) + 1
                     task = {
                         "id": str(uuid.uuid4()),
+                        "number": number,
                         "url": url,
                         "title": task_data[1],
                         "status": "waiting",
@@ -224,6 +256,11 @@ class DownloadEngine:
                     }
                     self.queue.append(task)
                     added += 1
+            if added > 0 and numbering_type == "global":
+                try:
+                    self.config.set("global_starting_number", global_number + added)
+                except (OSError, TypeError, ValueError) as exc:
+                    self.logger.log(f"保存全局起始编号失败：{exc}")
         if added > 0:
             self._notify_status()
         return added
@@ -325,7 +362,16 @@ class DownloadEngine:
                     text = mx.read_text(path)
                     if not text:
                         continue
-                    content = (mx.danmaku_to_ass(text, title) if fmt == "ass"
+                    content = (mx.danmaku_to_ass(
+                        text, title,
+                        font=str(cfg.get("danmaku_font", "微软雅黑") or "微软雅黑"),
+                        font_size=self._bounded_int(
+                            cfg.get("danmaku_font_size", 38), 8, 120, 38),
+                        opacity=self._bounded_int(
+                            cfg.get("danmaku_opacity", 85), 10, 100, 85) / 100,
+                        display_area=self._bounded_int(
+                            cfg.get("danmaku_display_area", 60), 10, 100, 60) / 100,
+                    ) if fmt == "ass"
                                else mx.danmaku_to_json(text))
                     new_path = path[:-len("xml")] + fmt
                     if mx.write_text(new_path, content) and new_path != path:
@@ -345,7 +391,12 @@ class DownloadEngine:
                     text = mx.read_text(path)
                     if not text:
                         continue
-                    content, ext = mx.convert_subtitle(text, fmt, title)
+                    content, ext = mx.convert_subtitle(
+                        text, fmt, title,
+                        font=str(cfg.get("subtitle_font", "微软雅黑") or "微软雅黑"),
+                        font_size=self._bounded_int(
+                            cfg.get("subtitle_font_size", 54), 8, 120, 54),
+                    )
                     new_path = path[:-len("srt")] + ext
                     if mx.write_text(new_path, content) and new_path != path:
                         try:
@@ -393,6 +444,13 @@ class DownloadEngine:
                     else:
                         self.logger.log(f"音频转换为 {target_ext} 失败，已保留原文件")
 
+    @staticmethod
+    def _bounded_int(value, minimum, maximum, default):
+        try:
+            return max(minimum, min(maximum, int(value)))
+        except (TypeError, ValueError):
+            return default
+
     def _resolve_conflict_title(self, out_dir, safe_title):
         """依据 settings 的『同名文件处理』决定最终文件名基名。
 
@@ -419,6 +477,22 @@ class DownloadEngine:
                 self.logger.log(f"同名文件已存在，自动重命名为：{cand}")
                 return cand
             n += 1
+
+    def _render_filename(self, task):
+        template = str(self.config.get("filename_template", "{title}") or "{title}")
+        values = {
+            "title": task.get("title", ""),
+            "uploader": task.get("uploader", ""),
+            "category": task.get("category", ""),
+            "number": task.get("number", ""),
+            "url": task.get("url", ""),
+        }
+        try:
+            rendered = template.format(**values)
+        except (KeyError, ValueError, IndexError) as exc:
+            self.logger.log(f"文件名模板无效，回退为标题：{exc}")
+            rendered = task.get("title", "")
+        return safe_filename(str(rendered)).strip(" .") or "video"
 
     def _delete_embedded_cover(self, idx, out_dir, safe_title, separate):
         """内嵌封面后，按设置删除原封面文件（仅 embed_cover 且非音画分离时生效）。"""
@@ -501,7 +575,7 @@ class DownloadEngine:
             task["folder"] = folder
 
             safe_title = self._resolve_conflict_title(
-                out_dir, safe_filename(task["title"]))
+                out_dir, self._render_filename(task))
             out_template = os.path.join(out_dir, f"{safe_title}.%(ext)s")
             task["_files"] = []   # 记录本次产出的媒体文件，供后处理使用
 
@@ -516,6 +590,14 @@ class DownloadEngine:
                 "progress_hooks": [lambda d: self._progress_hook(d, task)],
                 "cookiefile": "cookies.txt" if os.path.exists("cookies.txt") else None,
             }
+            try:
+                opts["concurrent_fragment_downloads"] = max(
+                    1, min(10, int(self.config.get("download_threads", 4))))
+            except (TypeError, ValueError):
+                opts["concurrent_fragment_downloads"] = 4
+            user_agent = str(self.config.get("user_agent", "") or "").strip()
+            if user_agent:
+                opts["http_headers"] = {"User-Agent": user_agent}
             # ---- 下载限速：单位 KB/s，0 表示不限（yt-dlp 的 ratelimit 单位为字节/秒）----
             try:
                 limit = int(self.config.get("download_limit", 0) or 0)
@@ -760,6 +842,7 @@ class DownloadEngine:
                     t.setdefault("status", "waiting")
                     t.setdefault("progress", 0)
                     t.setdefault("id", str(uuid.uuid4()))
+                    t.setdefault("number", len(self.queue) + 1)
                     # 进程已退出，原『下载中』不再是活跃状态 -> 暂停，等待用户继续
                     if t["status"] == "downloading":
                         t["status"] = "paused"

@@ -28,7 +28,8 @@ from ui.fluent_dialog import FluentContentDialog, msg_info, msg_error
 from ui.select_list_view import SelectListView, _key_of
 from ui.list_tools import SORT_KEYS, SORT_LABELS, sort_items, filter_items
 from ui.loading_overlay import wrap as wrap_loading
-from ui.list_layout import LayoutModeToggle
+from ui.list_layout import LayoutModeToggle, get_config
+from utils.auto_select import get_auto_selected_items
 
 
 class SelectDialogBase(FluentContentDialog):
@@ -70,6 +71,11 @@ class SelectDialogBase(FluentContentDialog):
         self.sort_combo = ComboBox(self)
         self.sort_combo.addItems([tr(SORT_LABELS[k]) for k in SORT_KEYS])
         self.sort_combo.setMinimumWidth(110)
+        cfg = get_config()
+        saved_sort = cfg.get("select_sort", "default") if cfg is not None else "default"
+        if saved_sort in SORT_KEYS:
+            self._sort_key = saved_sort
+            self.sort_combo.setCurrentIndex(SORT_KEYS.index(saved_sort))
         self.sort_combo.currentIndexChanged.connect(self._on_sort_changed)
         top.addWidget(self.sort_combo)
         self.add_layout(top)
@@ -125,6 +131,18 @@ class SelectDialogBase(FluentContentDialog):
         跨页保留需求。
         """
         self._all_items = list(items)
+        cfg = get_config()
+        if cfg is not None:
+            selected = get_auto_selected_items(
+                self._all_items,
+                cfg.get("auto_select_mode", "manual"),
+                cfg.get("auto_select_conditions", {}),
+            )
+            for item in selected:
+                key = _key_of(item)
+                if key is not None:
+                    self._checked_keys.add(key)
+                    self._selected[key] = item
         self._apply_view()
         for it in self._all_items:
             key = _key_of(it)
@@ -144,6 +162,9 @@ class SelectDialogBase(FluentContentDialog):
         if not (0 <= index < len(SORT_KEYS)):
             return
         self._sort_key = SORT_KEYS[index]
+        cfg = get_config()
+        if cfg is not None:
+            cfg.set("select_sort", self._sort_key)
         self._apply_view()
 
     def _selected_items(self):

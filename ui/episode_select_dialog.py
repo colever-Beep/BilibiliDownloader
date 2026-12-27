@@ -22,6 +22,8 @@ from utils.i18n import tr
 from ui.fluent_dialog import FluentContentDialog
 from ui.select_list_view import SelectListView, _key_of
 from ui.list_layout import LayoutModeToggle
+from ui.list_layout import get_config
+from utils.auto_select import get_auto_selected_items
 
 
 class EpisodeSelectDialog(FluentContentDialog):
@@ -34,6 +36,19 @@ class EpisodeSelectDialog(FluentContentDialog):
         self._checked_keys = set()
         self._filtered = []
         self._suppress = False      # 防止 rebuild / 全选 时递归触发
+        cfg = get_config()
+        if cfg is not None:
+            selected = get_auto_selected_items(
+                self.full_list,
+                cfg.get("auto_select_mode", "manual"),
+                cfg.get("auto_select_conditions", {}),
+            )
+            for item in selected:
+                key = _key_of(item)
+                if key is not None:
+                    self._checked_keys.add(key)
+                    self._selected[key] = item
+                    self._states[key] = True
 
         self._build_content()
         self._apply_filter()

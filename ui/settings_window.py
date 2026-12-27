@@ -12,12 +12,16 @@ i18n 约定：可见静态文本一律用 tr() 包裹；配置值 / 选项（"da
 """
 from __future__ import annotations
 
+import copy
+import json
 import os
+import sys
 
 from PySide6.QtCore import Qt, QUrl, QTimer
 from PySide6.QtGui import QColor, QDesktopServices
 from PySide6.QtWidgets import (QApplication, QFileDialog, QScrollArea, QWidget,
-                             QVBoxLayout, QHBoxLayout, QLabel)
+                             QVBoxLayout, QHBoxLayout, QLabel, QDialog,
+                             QFormLayout, QDialogButtonBox)
 
 from utils.i18n import tr, LANGUAGES, register
 from utils.touch_scroll import enable_touch_scroll
@@ -29,6 +33,7 @@ from utils.updater import (
     MIRRORS, MIRROR_GITHUB, MIRROR_CUSTOM,
 )
 from utils.version import APP_VERSION, GITHUB_HOMEPAGE
+from config import DEFAULT_CONFIG
 
 # qfluentwidgets 是本窗口的必需依赖；缺失时本窗口不可用（与 ui.icons 的降级策略一致）。
 from qfluentwidgets import (
@@ -155,6 +160,7 @@ class SettingsWindow(MSFluentWindow):
         self._expand_cards = [] # _ExpandCard（可展开分组卡，多语言刷新）
         self._nav = []          # (routeKey, title_key)
         self._update_retrans = []  # 更新页需随语言刷新的静态文本控件
+        self._combo_retrans = []
         self._lang_rev = {v: k for k, v in LANGUAGES.items()}
 
         # 主题（明暗 + 强调色）由 ui.theme 全局管理，主窗口启动时已 apply_theme，
@@ -286,14 +292,25 @@ class SettingsWindow(MSFluentWindow):
         return text
 
     def _combo_card(self, group, icon_name, title_key, content_key, config_key,
-                    options, value_map=None, default=None, on_change=None):
+                    options, value_map=None, default=None, on_change=None,
+                    option_keys=None):
         card = SettingCard(_icon(icon_name), tr(title_key), tr(content_key), self)
         cb = ComboBox()
         cb.addItems(options)
+        option_values = [self._value_for(options, value_map, text) for text in options]
         cur = self.config.get(config_key, default)
+        if cur in (None, ""):
+            cur = default
         cb.setCurrentText(self._display_for(options, value_map, cur))
-        if on_change is not None:
+        if on_change is not None and option_keys is not None:
+            cb.currentIndexChanged.connect(
+                lambda i: on_change(option_values[i]) if 0 <= i < len(option_values) else None)
+        elif on_change is not None:
             cb.currentTextChanged.connect(lambda t: on_change(self._value_for(options, value_map, t)))
+        elif option_keys is not None:
+            cb.currentIndexChanged.connect(
+                lambda i: self._set(config_key, option_values[i])
+                if 0 <= i < len(option_values) else None)
         else:
             cb.currentTextChanged.connect(
                 lambda t: self._set(config_key, self._value_for(options, value_map, t)))
@@ -302,6 +319,8 @@ class SettingsWindow(MSFluentWindow):
         card.hBoxLayout.addWidget(cb)
         group.addSettingCard(card)
         self._register_card(card, title_key, content_key)
+        if option_keys is not None:
+            self._combo_retrans.append((cb, option_keys, option_values, config_key, default))
         return card, cb
 
     def _switch_card(self, group, icon_name, title_key, content_key, config_key,
@@ -356,6 +375,23 @@ class SettingsWindow(MSFluentWindow):
         register(browse, "浏览")
         register(open_btn, "打开")
         return card
+
+    def _text_card(self, group, icon_name, title_key, content_key, config_key,
+                   placeholder=""):
+        card = SettingCard(_icon(icon_name), tr(title_key), tr(content_key), self)
+        edit = LineEdit()
+        edit.setText(str(self.config.get(config_key, "") or ""))
+        edit.setPlaceholderText(tr(placeholder) if placeholder else "")
+        edit.setMinimumWidth(240)
+        edit.editingFinished.connect(
+            lambda: self._set(config_key, edit.text().strip()))
+        card.hBoxLayout.addStretch(1)
+        card.hBoxLayout.addWidget(edit)
+        group.addSettingCard(card)
+        self._register_card(card, title_key, content_key)
+        if placeholder:
+            register(edit, placeholder, attr="placeholder_text")
+        return card, edit
 
     def _accent_card(self, group):
         card = SettingCard(_icon("PALETTE"), tr("强调色"),
@@ -424,16 +460,24 @@ class SettingsWindow(MSFluentWindow):
             {tr("跟随系统"): "system", tr("深色"): "dark", tr("浅色"): "light"},
             "dark", on_change=self._on_appearance)
 
+        self._combo_card(
+            g, "ZOOM", "界面缩放", "重启应用后生效", "display_scaling",
+            [tr("跟随系统"), "100%", "125%", "150%", "175%", "200%"],
+            {tr("跟随系统"): "system", "100%": "1.0", "125%": "1.25",
+             "150%": "1.5", "175%": "1.75", "200%": "2.0"},
+            "system", on_change=self._on_scaling_changed,
+            option_keys=["跟随系统", "100%", "125%", "150%", "175%", "200%"])
+
         # 强调色
         self._accent_card(g)
-
-        # 关闭行为
-        def _on_tray(v):
-            self._set("close_behavior", "tray" if v else "quit")
-        self._switch_card(
-            g, "SYNC", "关闭时最小化到托盘", "关闭窗口时最小化到系统托盘而非退出",
-            "close_behavior", default=(self.config.get("close_behavior", "") == "tray"),
-            on_change=_on_tray, val_true="tray", val_false="quit")
+        mica_card, _ = self._switch_card(
+            g, "PALETTE", "Mica 效果", "Windows 11 22H2 及更新版本支持",
+            "mica_effect", default=False)
+        mica_supported = (
+            os.name == "nt"
+            and getattr(sys.getwindowsversion(), "build", 0) >= 22621
+        )
+        mica_card.setEnabled(mica_supported)
 
         # 窗口置顶（参照 bili23 WindowBehaviorSettingCard 的 stay_on_top）
         def _on_top(v):
@@ -465,7 +509,119 @@ class SettingsWindow(MSFluentWindow):
         self._switch_card(
             g, "FOLDER", "下载后打开目录", "下载完成后自动打开输出文件夹",
             "open_download_dir", default=True)
+
+        behavior = self._group("行为")
+        w.add_group(behavior)
+        close_labels = [tr("每次询问"), tr("最小化到托盘"), tr("直接退出")]
+        close_values = {
+            tr("每次询问"): "ask",
+            tr("最小化到托盘"): "tray",
+            tr("直接退出"): "quit",
+        }
+        self._combo_card(
+            behavior, "APPLICATION", "关闭主窗口时", "选择关闭窗口后的行为",
+            "close_behavior", close_labels, close_values,
+            self.config.get("close_behavior") or "ask",
+            option_keys=["每次询问", "最小化到托盘", "直接退出"])
+        self._switch_card(
+            behavior, "APPLICATION", "静默启动", "启动后隐藏主窗口并在系统托盘继续运行",
+            "silent_start", default=False)
+        self._switch_card(
+            behavior, "CLIPBOARD", "监听剪贴板", "复制 B 站链接后自动开始解析",
+            "monitor_clipboard", default=False)
+        self._switch_card(
+            behavior, "HISTORY", "保存解析历史", "将解析过的链接保存到本地解析记录",
+            "parse_history", default=True)
+        auto_card = SettingCard(
+            FluentIcon.SETTING, tr("解析后自动选择"),
+            tr("可在选择窗口中取消或调整所选项目"), self)
+        auto_mode = ComboBox()
+        auto_mode_keys = ["手动选择", "自动全选", "按条件自动选择"]
+        auto_mode_values = ["manual", "all", "conditional"]
+        auto_mode.addItems([tr(key) for key in auto_mode_keys])
+        current_mode = self.config.get("auto_select_mode", "manual")
+        auto_mode.setCurrentIndex(
+            auto_mode_values.index(current_mode)
+            if current_mode in auto_mode_values else 0)
+        auto_mode.setMinimumWidth(170)
+        configure_conditions = PushButton(tr("设置条件"), self)
+        configure_conditions.setEnabled(current_mode == "conditional")
+
+        def _on_auto_mode_changed(index):
+            if not 0 <= index < len(auto_mode_values):
+                return
+            value = auto_mode_values[index]
+            self._set("auto_select_mode", value)
+            configure_conditions.setEnabled(value == "conditional")
+
+        auto_mode.currentIndexChanged.connect(_on_auto_mode_changed)
+        configure_conditions.clicked.connect(self._show_auto_select_conditions)
+        auto_card.hBoxLayout.addStretch(1)
+        auto_card.hBoxLayout.addWidget(auto_mode)
+        auto_card.hBoxLayout.addWidget(configure_conditions)
+        behavior.addSettingCard(auto_card)
+        self._register_card(auto_card, "解析后自动选择", "可在选择窗口中取消或调整所选项目")
+        self._combo_retrans.append(
+            (auto_mode, auto_mode_keys, auto_mode_values, "auto_select_mode", "manual"))
+        self._update_retrans.append((configure_conditions, "设置条件"))
+        self._combo_card(
+            behavior, "LIST", "选择列表默认排序", "用于视频选择窗口",
+            "select_sort",
+            [tr("默认排序"), tr("按发布时间"), tr("按播放量"), tr("按时长"), tr("按标题")],
+            {tr("默认排序"): "default", tr("按发布时间"): "pub",
+             tr("按播放量"): "view", tr("按时长"): "duration",
+             tr("按标题"): "title"}, "default",
+            option_keys=["默认排序", "按发布时间", "按播放量", "按时长", "按标题"])
+        self._switch_card(
+            behavior, "LIST", "交替行颜色", "在选择列表中交替显示行背景",
+            "select_alternate_row_colors", default=True)
+        self._combo_card(
+            behavior, "LIST", "列表布局", "详细或精简显示列表项目",
+            "list_layout", [tr("详细"), tr("精简")],
+            {tr("详细"): "detailed", tr("精简"): "compact"}, "detailed",
+            on_change=self._on_list_layout_changed,
+            option_keys=["详细", "精简"])
         return w
+
+    def _show_auto_select_conditions(self):
+        dialog = QDialog(self)
+        dialog.setWindowTitle(tr("自动选择条件"))
+        dialog.setMinimumWidth(420)
+        layout = QVBoxLayout(dialog)
+        form = QFormLayout()
+        rows = {}
+        conditions = self.config.get("auto_select_conditions", {})
+        if not isinstance(conditions, dict):
+            conditions = {}
+        for key, label, choices in (
+            ("user_uploads", "解析投稿视频时",
+             ["只选择与链接对应的视频", "选择全部视频"]),
+            ("bangumi", "解析番剧或课程时",
+             ["只选择与链接对应的分集", "选择全部分集"]),
+            ("other", "解析其他类型时", ["手动选择", "自动全选"]),
+        ):
+            combo = ComboBox(dialog)
+            combo.addItems([tr(choice) for choice in choices])
+            choice = conditions.get(key, 0)
+            combo.setCurrentIndex(
+                choice if type(choice) is int and choice in (0, 1) else 0)
+            form.addRow(tr(label), combo)
+            rows[key] = combo
+        layout.addLayout(form)
+        buttons = QDialogButtonBox(
+            QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel,
+            parent=dialog)
+        buttons.accepted.connect(dialog.accept)
+        buttons.rejected.connect(dialog.reject)
+        layout.addWidget(buttons)
+        if dialog.exec() != QDialog.DialogCode.Accepted:
+            return
+        try:
+            self.config.set("auto_select_conditions", {
+                key: combo.currentIndex() for key, combo in rows.items()
+            })
+        except (OSError, TypeError, ValueError) as exc:
+            InfoBar.error(tr("设置保存失败"), str(exc), parent=self, duration=6000)
 
     def _build_download(self):
         w = _SubInterface(self)
@@ -512,6 +668,23 @@ class SettingsWindow(MSFluentWindow):
         # 下载限速
         self._spin_card(g, "SPEED_HIGH" if hasattr(FluentIcon, "SPEED_HIGH") else "DOWNLOAD",
                         "下载限速", "0 表示不限速（KB/s）", "download_limit", 0, 102400, 0)
+        self._spin_card(g, "FAST_FORWARD", "单任务分段数",
+                        "单个下载任务的并发分段数", "download_threads", 1, 10, 4)
+        self._text_card(g, "DOCUMENT", "文件名模板",
+                        "支持 {title}、{uploader}、{category}、{number}、{url}",
+                        "filename_template", "{title}")
+        self._combo_card(
+            g, "LIST", "编号模式", "控制文件名模板中的 {number} 编号",
+            "numbering_type",
+            [tr("每批从 1 开始"), tr("使用解析列表序号"), tr("全局连续编号")],
+            {tr("每批从 1 开始"): "batch",
+             tr("使用解析列表序号"): "parse",
+             tr("全局连续编号"): "global"},
+            "batch",
+            option_keys=["每批从 1 开始", "使用解析列表序号", "全局连续编号"])
+        self._spin_card(
+            g, "LIST", "全局起始编号", "全局连续编号模式使用的下一编号",
+            "global_starting_number", 1, 999999999, 1)
 
         # 建文件夹
         self._switch_card(g, "FOLDER", "按视频种类分文件夹", "按类型（视频/番剧/直播/音频…）自动归类到子目录保存",
@@ -532,6 +705,19 @@ class SettingsWindow(MSFluentWindow):
                           tr("H.264（兼容性好）"): "h264",
                           tr("H.265（体积更小）"): "h265"},
                          "copy")
+
+        handling = self._group("下载行为")
+        w.add_group(handling)
+        self._switch_card(
+            handling, "NOTIFICATION", "下载系统通知", "下载开始和完成时显示系统托盘通知",
+            "show_notification", default=True)
+        self._combo_card(
+            handling, "COPY", "重复任务处理", "队列中已存在相同链接时的处理方式",
+            "duplicate_download_resolution",
+            [tr("跳过重复项"), tr("仍然添加"), tr("每次询问")],
+            {tr("跳过重复项"): "skip", tr("仍然添加"): "allow",
+             tr("每次询问"): "ask"}, "skip",
+            option_keys=["跳过重复项", "仍然添加", "每次询问"])
         return w
 
     def _build_options(self):
@@ -544,6 +730,14 @@ class SettingsWindow(MSFluentWindow):
                           "download_danmaku", default=True)
         self._combo_card(g, "APPLICATION", "弹幕格式", "弹幕文件格式", "danmaku_format",
                          ["xml", "ass", "json"], None, "xml")
+        self._text_card(g, "FONT", "弹幕字体", "ASS 弹幕样式使用的字体",
+                        "danmaku_font", "微软雅黑")
+        self._spin_card(g, "ZOOM", "弹幕字号", "ASS 弹幕字体大小",
+                        "danmaku_font_size", 8, 120, 38)
+        self._spin_card(g, "ZOOM", "弹幕不透明度", "ASS 弹幕不透明度（百分比）",
+                        "danmaku_opacity", 10, 100, 85)
+        self._spin_card(g, "ZOOM", "弹幕显示区域", "ASS 弹幕可用画面高度（百分比）",
+                        "danmaku_display_area", 10, 100, 60)
 
         # 封面
         self._switch_card(g, "PHOTO", "下载封面", "同时下载视频封面图",
@@ -562,6 +756,10 @@ class SettingsWindow(MSFluentWindow):
                          ["srt", "ass", "lrc", "txt", "json"], None, "srt")
         self._combo_card(g, "APPLICATION", "字幕语言", "需要下载的字幕语言", "subtitle_lang",
                          ["全部语言", "仅中文", "仅英文"], None, "全部语言")
+        self._text_card(g, "FONT", "字幕字体", "ASS 字幕样式使用的字体",
+                        "subtitle_font", "微软雅黑")
+        self._spin_card(g, "ZOOM", "字幕字号", "ASS 字幕字体大小",
+                        "subtitle_font_size", 8, 120, 54)
 
         # 元数据
         self._switch_card(g, "APPLICATION", "下载元数据", "同时下载视频元数据",
@@ -582,6 +780,8 @@ class SettingsWindow(MSFluentWindow):
         from utils.ffmpeg_provider import ffmpeg_exe_name
         self._path_card(g, "APPLICATION", "FFmpeg 路径", "自定义 ffmpeg（留空用内置）",
                         "ffmpeg_path", file_mode=True, filter_text=ffmpeg_exe_name())
+        self._text_card(g, "GLOBE", "自定义 User-Agent",
+                        "留空时使用应用默认值", "user_agent", "留空使用默认值")
 
         # 查看日志（参照 bili23 的 log_card：PushSettingCard 直接打开日志窗口）
         log_card = PushSettingCard(tr("查看"), _icon("HISTORY"), tr("日志"),
@@ -614,6 +814,22 @@ class SettingsWindow(MSFluentWindow):
         dnc_card.clicked.connect(self._open_dnc)
         g2.addSettingCard(dnc_card)
         self._register_card(dnc_card, "千万别点", "一个不该点的按钮")
+
+        config_group = self._group("配置文件")
+        w.add_group(config_group)
+        for label, title, callback in (
+            ("导入", "导入设置", self._import_config),
+            ("导出", "导出设置", self._export_config),
+            ("恢复默认", "恢复默认设置", self._reset_config),
+        ):
+            card = PushSettingCard(tr(label), _icon("SETTING"), tr(title),
+                                   tr("导入、导出或恢复设置文件"), self)
+            card.clicked.connect(callback)
+            config_group.addSettingCard(card)
+            self._register_card(card, title, "导入、导出或恢复设置文件")
+            button = getattr(card, "button", None)
+            if button is not None:
+                register(button, label)
         return w
 
     # ------------------------------------------------------------------ #
@@ -1032,13 +1248,15 @@ class SettingsWindow(MSFluentWindow):
     def _set(self, key, val, callback=True):
         try:
             self.config.set(key, val)
-        except Exception:
-            pass
+        except (OSError, TypeError, ValueError) as exc:
+            InfoBar.error(tr("设置保存失败"), str(exc), parent=self, duration=6000)
+            return
         if callback:
             try:
                 self.on_settings_changed()
-            except Exception:
-                pass
+            except Exception as exc:
+                InfoBar.error(tr("设置已保存"), tr("设置实时应用失败：{}").format(exc),
+                              parent=self, duration=6000)
 
     def _on_mirror_changed(self, key):
         """镜像选择变化时，仅当选中「自定义」才启用自定义模板输入框。"""
@@ -1081,6 +1299,99 @@ class SettingsWindow(MSFluentWindow):
         except Exception:
             pass
         self._retranslate()
+
+    def _on_scaling_changed(self, value):
+        self._set("display_scaling", value)
+        InfoBar.info(tr("需要重启"), tr("界面缩放将在下次启动时生效"),
+                     parent=self, duration=4000)
+
+    def _on_list_layout_changed(self, value):
+        from ui.list_layout import set_mode
+        set_mode(value)
+
+    def _import_config(self):
+        path, _ = QFileDialog.getOpenFileName(
+            self, tr("导入设置"), "", tr("JSON 设置文件 (*.json)"))
+        if not path:
+            return
+        try:
+            with open(path, "r", encoding="utf-8") as stream:
+                imported = json.load(stream)
+            if not isinstance(imported, dict):
+                raise ValueError(tr("配置文件顶层必须是 JSON 对象"))
+            for key, value in imported.items():
+                if key not in DEFAULT_CONFIG:
+                    continue
+                default = DEFAULT_CONFIG[key]
+                if isinstance(default, bool):
+                    valid = isinstance(value, bool)
+                elif isinstance(default, int):
+                    valid = isinstance(value, int) and not isinstance(value, bool)
+                elif isinstance(default, float):
+                    valid = isinstance(value, (int, float)) and not isinstance(value, bool)
+                else:
+                    valid = isinstance(value, type(default))
+                if not valid:
+                    raise ValueError(tr("配置项类型不正确：{}").format(key))
+            rules = imported.get("quality_rules")
+            if rules is not None and not all(
+                    isinstance(k, str) and isinstance(v, str)
+                    for k, v in rules.items()):
+                raise ValueError(tr("清晰度规则必须是字符串映射"))
+        except (OSError, json.JSONDecodeError, TypeError, ValueError) as exc:
+            InfoBar.error(tr("设置导入失败"), str(exc), parent=self, duration=6000)
+            return
+        if not MessageBox(tr("导入设置"),
+                          tr("导入将替换当前配置，是否继续？"), self).exec():
+            return
+        previous = self.config.config
+        self.config.config = {**copy.deepcopy(DEFAULT_CONFIG), **imported}
+        try:
+            self.config.save()
+        except OSError as exc:
+            self.config.config = previous
+            InfoBar.error(tr("设置导入失败"), str(exc), parent=self, duration=6000)
+            return
+        self._notify_config_reload()
+
+    def _export_config(self):
+        path, _ = QFileDialog.getSaveFileName(
+            self, tr("导出设置"), "settings.json", tr("JSON 设置文件 (*.json)"))
+        if not path:
+            return
+        try:
+            with open(path, "w", encoding="utf-8") as stream:
+                json.dump(self.config.config, stream, indent=2, ensure_ascii=False)
+        except OSError as exc:
+            InfoBar.error(tr("设置导出失败"), str(exc), parent=self, duration=6000)
+            return
+        InfoBar.success(tr("设置已导出"), tr("设置文件已保存"), parent=self, duration=4000)
+
+    def _reset_config(self):
+        if not MessageBox(tr("恢复默认设置"),
+                          tr("所有设置将恢复默认值，是否继续？"), self).exec():
+            return
+        previous = self.config.config
+        self.config.config = copy.deepcopy(DEFAULT_CONFIG)
+        try:
+            self.config.save()
+        except OSError as exc:
+            self.config.config = previous
+            InfoBar.error(tr("恢复设置失败"), str(exc), parent=self, duration=6000)
+            return
+        self._notify_config_reload()
+
+    def _notify_config_reload(self):
+        from ui.list_layout import set_config
+        set_config(self.config)
+        try:
+            self.on_settings_changed()
+        except Exception as exc:
+            InfoBar.error(tr("设置已保存"), tr("部分设置需重启后生效：{}").format(exc),
+                          parent=self, duration=6000)
+            return
+        InfoBar.success(tr("设置已保存"), tr("请重启应用以加载全部设置"),
+                        parent=self, duration=5000)
 
     def _browse(self, btn, le, config_key, file_mode, filter_text):
         if file_mode:
@@ -1128,6 +1439,19 @@ class SettingsWindow(MSFluentWindow):
             pass
 
     def _retranslate(self):
+        for cb, keys, values, config_key, default in self._combo_retrans:
+            blocked = cb.blockSignals(True)
+            cb.clear()
+            cb.addItems([tr(key) for key in keys])
+            current = self.config.get(config_key, default)
+            if current in (None, ""):
+                current = default
+            try:
+                index = values.index(current)
+            except ValueError:
+                index = 0
+            cb.setCurrentIndex(index)
+            cb.blockSignals(blocked)
         for card, tk, ck in self._cards:
             if tk:
                 self._set_card_title(card, tr(tk))

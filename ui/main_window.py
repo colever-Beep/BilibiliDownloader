@@ -56,6 +56,7 @@ from utils.helpers import (
     resolve_short_url, duration_to_seconds, add_history_entry,
     open_in_browser, send_windows_notification,
 )
+from utils.auto_select import annotate_auto_select_items
 from utils.tray import SystemTray
 
 
@@ -115,6 +116,12 @@ class MainWindow:
         self._task_speeds = {}
 
         self.build_ui()
+
+        self._last_clipboard_link = ""
+        self._clipboard_monitor_timer = QTimer(self.window)
+        self._clipboard_monitor_timer.setSingleShot(True)
+        self._clipboard_monitor_timer.timeout.connect(self._process_clipboard_link)
+        QApplication.clipboard().dataChanged.connect(self._on_clipboard_changed)
 
         # 托盘
         self.tray = SystemTray(self.window, config, logger, on_quit=self.quit_app)
@@ -834,6 +841,9 @@ class MainWindow:
         elif behavior == "quit":
             # 直接退出：os._exit 兜底，不依赖 ev.accept 走整棵控件树销毁（避免卡顿）
             self.quit_app()
+        elif behavior == "ask":
+            ev.ignore()
+            QTimer.singleShot(0, self._ask_close_behavior)
         else:
             ev.ignore()
             QTimer.singleShot(0, self._ask_close_behavior)
@@ -850,10 +860,11 @@ class MainWindow:
                            default="tray", radio=True)
         dlg.exec()
         choice = dlg.value or "tray"
-        try:
-            self.config.set("close_behavior", choice)
-        except Exception:
-            pass
+        if self.config.get("close_behavior", "") != "ask":
+            try:
+                self.config.set("close_behavior", choice)
+            except Exception:
+                pass
         if choice == "tray":
             self.minimize_to_tray()
         else:
@@ -974,10 +985,11 @@ class MainWindow:
         self.tray.set_downloading()
         self.tray.update_menu()
         task_count = len(pending)
-        send_windows_notification(
-            tr("B站下载器"),
-            "开始下载 {} 个视频\n{}".format(task_count, self.config.get('download_path')),
-            duration=3)
+        if self.config.get("show_notification", True):
+            send_windows_notification(
+                tr("B站下载器"),
+                "开始下载 {} 个视频\n{}".format(task_count, self.config.get('download_path')),
+                duration=3)
         self.is_downloading = True
         self.start_btn.setEnabled(False)
         self.start_btn.setText(tr("下载中..."))
@@ -1071,6 +1083,28 @@ class MainWindow:
                 self.logger.log("剪贴板内容非B站链接")
         except Exception as e:
             self.logger.log(f"粘贴失败：{str(e)}")
+
+    def _on_clipboard_changed(self):
+        if self.config.get("monitor_clipboard", False):
+            self._clipboard_monitor_timer.start(350)
+
+    def _process_clipboard_link(self):
+        if not self.config.get("monitor_clipboard", False):
+            return
+        text = QApplication.clipboard().text().strip()
+        if not text or text == self._last_clipboard_link:
+            return
+        match = re.search(r"(?:https?://)?(?:www\.)?(?:b23\.tv|bili2233\.cn|bilibili\.com)/\S+",
+                          text, re.IGNORECASE)
+        if not match:
+            return
+        link = match.group(0).rstrip(".,;，。；）】")
+        if not link.lower().startswith(("http://", "https://")):
+            link = "https://" + link
+        self._last_clipboard_link = text
+        self.url_entry.setText(link)
+        self.logger.log(f"剪贴板监控发现 B 站链接：{link}")
+        self.add_from_entry()
 
     def add_from_entry(self):
         url = self.url_entry.text().strip()
@@ -1184,6 +1218,10 @@ class MainWindow:
                 res = self.api.get_uploader_videos(mid, pn=pn, ps=ps) or {}
                 items = res.get("items", []) or []
                 self.api.enrich_videos(items)
+                for index, item in enumerate(items, start=(pn - 1) * ps + 1):
+                    item["_auto_select_group"] = "user_uploads"
+                    item["_auto_select_target"] = False
+                    item.setdefault("index", index)
                 total = res.get("total", 0)
                 total_pages = (total + ps - 1) // ps if total else None
                 return items, res.get("has_more", False), total_pages
@@ -1296,6 +1334,7 @@ class MainWindow:
             if not video_list:
                 self._add_done(False, "无数据")
                 return
+            annotate_auto_select_items(video_list, url)
             if len(video_list) == 1:
                 self._add_videos_direct(video_list)
             elif episode_like:
@@ -1643,7 +1682,25 @@ class MainWindow:
 
     def on_settings_changed(self):
         self.apply_theme_from_config()
+        self.api.set_user_agent(self.config.get("user_agent", ""))
+        self._apply_mica()
+        if self.config.get("monitor_clipboard", False):
+            self._on_clipboard_changed()
         self.logger.log("设置已更新")
+
+    def _apply_mica(self):
+        if sys.platform != "win32" or sys.getwindowsversion().build < 22621:
+            return
+        try:
+            import ctypes
+            value = ctypes.c_int(
+                2 if self.config.get("mica_effect", False) else 1)
+            result = ctypes.windll.dwmapi.DwmSetWindowAttribute(
+                int(self.window.winId()), 38, ctypes.byref(value), ctypes.sizeof(value))
+            if result != 0:
+                self.logger.log(f"应用 Mica 窗口效果失败：HRESULT {result:#x}")
+        except (AttributeError, OSError, TypeError, ValueError) as exc:
+            self.logger.log(f"应用 Mica 窗口效果失败：{exc}")
 
     def apply_theme_from_config(self):
         # 单次合并应用强调色 + 明暗（set_accent/apply_appearance 各自都会触发
@@ -1912,45 +1969,59 @@ class MainWindow:
         self.logger.log("加载每周必看（最新一期）...")
         self.browse_page.set_on_confirm(self._browse_confirm)
         self.browse_page.configure_oneshot("每周必看")
+        seq = self.browse_page.current_seq()
         self._switch_to(self.browse_page)
         def _worker():
             try:
                 video_list = self.api.get_popular_weekly()
+                if not self.browse_page.is_current(seq):
+                    return  # 用户已切走，丢弃过期结果
                 if not video_list:
                     run_on_main(lambda: self.browse_page.set_loading(
-                        False, message_key="每周必看为空或获取失败"))
+                        False, message_key="每周必看为空或获取失败")
+                        if self.browse_page.is_current(seq) else None)
                     return
                 self.api.enrich_videos(video_list)
                 run_on_main(lambda n=len(video_list): self.logger.log(
                     f"已加载 {n} 个每周必看视频"))
-                run_on_main(lambda: self.browse_page.fill(video_list))
+                run_on_main(lambda: self.browse_page.fill(video_list)
+                            if self.browse_page.is_current(seq) else None)
             except Exception as e:
                 run_on_main(lambda err=str(e): self.browse_page.show_error(
-                    "", "加载每周必看失败：{}", err))
+                    "", "加载每周必看失败：{}", err)
+                    if self.browse_page.is_current(seq) else None)
         threading.Thread(target=_worker, daemon=True).start()
 
     def load_ranking(self):
         self.logger.log("加载排行榜（全站）...")
         self.browse_page.set_on_confirm(self._browse_confirm)
         self.browse_page.configure_oneshot("排行榜")
+        seq = self.browse_page.current_seq()
         self._switch_to(self.browse_page)
         def _worker():
             try:
                 video_list = self.api.get_ranking(rid=0)
+                if not self.browse_page.is_current(seq):
+                    return  # 用户已切走，丢弃过期结果，避免与新页面视频重叠串台
                 if not video_list:
                     run_on_main(lambda: self.browse_page.set_loading(
-                        False, message_key="排行榜为空或获取失败"))
+                        False, message_key="排行榜为空或获取失败")
+                        if self.browse_page.is_current(seq) else None)
                     return
                 self.api.enrich_videos(video_list)
                 run_on_main(lambda n=len(video_list): self.logger.log(
                     f"已加载 {n} 个排行榜视频"))
-                run_on_main(lambda: self.browse_page.fill(video_list))
+                run_on_main(lambda: self.browse_page.fill(video_list)
+                            if self.browse_page.is_current(seq) else None)
             except Exception as e:
                 run_on_main(lambda err=str(e): self.browse_page.show_error(
-                    "", "加载排行榜失败：{}", err))
+                    "", "加载排行榜失败：{}", err)
+                    if self.browse_page.is_current(seq) else None)
         threading.Thread(target=_worker, daemon=True).start()
 
     def _record_history(self, video_list, source="manual"):
+        if not self.config.get("parse_history", True):
+            return
         try:
             for item in video_list:
                 add_history_entry(

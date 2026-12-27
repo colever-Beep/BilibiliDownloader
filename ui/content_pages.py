@@ -49,6 +49,7 @@ from ui.list_tools import (  # noqa: E402
     SORT_KEYS, SORT_LABELS, sort_items, filter_items,
 )
 from ui.loading_overlay import LoadingOverlay, wrap as wrap_loading  # noqa: E402
+from utils.auto_select import get_auto_selected_items  # noqa: E402
 
 
 # --------------------------------------------------------------------------- #
@@ -455,6 +456,19 @@ class BrowsePage(QWidget):
     # ------------------------------------------------------------------ #
     def _fill_table(self, items):
         self._all_items = list(items)
+        from ui.list_layout import get_config
+        cfg = get_config()
+        if cfg is not None:
+            selected = get_auto_selected_items(
+                self._all_items,
+                cfg.get("auto_select_mode", "manual"),
+                cfg.get("auto_select_conditions", {}),
+            )
+            for item in selected:
+                key = _key_of(item)
+                if key is not None:
+                    self._checked_keys.add(key)
+                    self._selected[key] = item
         self._apply_view()
 
     def _apply_view(self):

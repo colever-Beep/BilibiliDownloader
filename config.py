@@ -119,18 +119,30 @@ DEFAULT_CONFIG = {
     "audio_bitrate": "192k",          # 有损格式的目标码率
     # ---- 弹幕 ----
     "danmaku_format": "xml",          # xml / ass / json
+    "danmaku_font": "微软雅黑",
+    "danmaku_font_size": 38,
+    "danmaku_opacity": 85,
+    "danmaku_display_area": 60,
     # ---- 字幕 ----
     "download_subtitle": False,
     "subtitle_format": "srt",         # srt / ass / lrc / txt / json
     "subtitle_lang": "全部语言",        # 全部语言 / 仅中文 / 仅英文
+    "subtitle_font": "微软雅黑",
+    "subtitle_font_size": 54,
     # ---- 元数据 ----
     "download_metadata": False,
     "metadata_format": "json",        # json / nfo / 内嵌到视频
     "download_limit": 0,
     "overwrite": False,               # 旧字段（兼容）：True 等价 file_conflict_resolution=overwrite
     "file_conflict_resolution": "auto_rename",  # 同名文件处理：auto_rename（自动重命名）/ overwrite（覆盖）
+    "duplicate_download_resolution": "skip",  # skip / allow / ask
     "show_download_options_dialog": True,       # 选择视频后是否弹出「下载选项」对话框
+    "show_notification": True,  # 下载开始 / 完成时显示系统通知
     "check_video_availability": True,           # 加入队列前并发检查视频可用性（失效/大会员付费），跳过问题视频并弹窗通知
+    "download_threads": 4,  # 单个任务的分段并发数（yt-dlp）
+    "filename_template": "{title}",  # 文件名模板：{title} / {uploader} / {category}
+    "numbering_type": "batch",  # batch / parse / global
+    "global_starting_number": 1,
     "create_folder": True,            
     "proxy_type": "none",            
     "proxy_host": "",
@@ -140,6 +152,17 @@ DEFAULT_CONFIG = {
     # ---- 关闭行为 / 登录提示 ----
     "close_behavior": "",            # 首次关闭时询问："" 未设置 / "tray" 最小化到托盘 / "quit" 直接关闭
     "stay_on_top": False,            # 主窗口置顶（参照 bili23 WindowBehaviorSettingCard）
+    "silent_start": False,  # 已接受协议后启动时隐藏主窗口，保留托盘运行
+    "monitor_clipboard": False,  # 监听剪贴板中的 B 站链接并自动开始解析
+    "parse_history": True,  # 是否保存本地解析历史
+    "auto_select_mode": "manual",  # 解析结果默认选择：manual / all / conditional
+    "auto_select_conditions": {
+        "user_uploads": 0, "bangumi": 0, "other": 0,
+    },
+    "select_alternate_row_colors": True,
+    "select_sort": "default",  # 选择列表默认排序字段
+    "display_scaling": "system",  # Qt 界面缩放：system / 1.0 / 1.25 / 1.5 / 1.75 / 2.0
+    "mica_effect": False,  # Windows 11 Mica 窗口背景
     "login_api_warned": False,       # 是否已展示过登录后 API 限制警告（仅首次登录展示）
     "accepted_terms": False,         # 是否已接受《用户协议》（首次启动弹窗，不接受则退出）
 

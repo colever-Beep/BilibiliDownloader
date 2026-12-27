@@ -250,7 +250,16 @@ class SelectItemDelegate(QStyledItemDelegate):
             return
         rect = option.rect
         pal = palette()
-        bg = QColor(pal["panel"] if (index.row() % 2 == 0) else pal["panel2"])
+        config = manager.get_config()
+        alternate_rows = (
+            config.get("select_alternate_row_colors", True)
+            if config is not None else True
+        )
+        bg = QColor(
+            pal["panel2"]
+            if alternate_rows and index.row() % 2
+            else pal["panel"]
+        )
         painter.fillRect(rect, bg)
 
         if self._hover_row == index.row():
