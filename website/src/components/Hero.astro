@@ -1,6 +1,7 @@
 ---
 const base = import.meta.env.BASE_URL;
 const releases = 'https://github.com/colever-Beep/BilibiliDownloader/releases';
+const proxyReleases = 'https://gh-proxy.com/' + releases;
 const github = 'https://github.com/colever-Beep/BilibiliDownloader';
 ---
 <section class="hero">
@@ -12,6 +13,7 @@ const github = 'https://github.com/colever-Beep/BilibiliDownloader';
       <a class="btn primary lg" href={releases} target="_blank" rel="noopener">下载最新版</a>
       <a class="btn ghost lg" href={base + '/docs'}>使用文档</a>
     </div>
+    <p class="mirror-tip">无法访问GitHub？<a href={proxyReleases} target="_blank" rel="noopener">使用gh-proxy.com加速</a></p>
 
     <!-- 产品预览：真实界面截图（浅/深主题各一张，随站点主题切换） -->
     <figure class="showcase">
@@ -44,6 +46,9 @@ const github = 'https://github.com/colever-Beep/BilibiliDownloader';
   .hero h1 { font-size: 48px; margin: 0 0 12px; letter-spacing: -1px; }
   .sub { font-size: 18px; color: var(--text-soft); margin: 0 auto 26px; max-width: 640px; }
   .cta { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
+  .mirror-tip { margin: 12px 0 0; font-size: 13px; color: var(--text-muted); }
+  .mirror-tip a { color: var(--accent); text-decoration: underline; text-underline-offset: 2px; }
+  .mirror-tip a:hover { color: var(--accent-hover); }
   @media (max-width: 600px) {
     .hero { padding: 44px 0 28px; }
     .hero h1 { font-size: 34px; }

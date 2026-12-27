@@ -69,13 +69,32 @@ python main.py</code></pre>
       </div>
 
       <div class="doc-card">
-        <h2>登录（可选但推荐）</h2>
-        <p>部分内容（如高清画质、会员视频）需要登录后的 Cookie：</p>
+        <h2>登录与获取 B 站 Cookie（可选但推荐）</h2>
+        <p>下载高清画质、大会员 / 付费内容，以及读取收藏夹、历史记录等账号数据时，需要登录后的 Cookie。下面提供两种方式，任选其一即可。</p>
+
+        <p style="margin-top:18px"><b>方式一：软件内扫码登录（推荐，无需手动复制）</b></p>
         <ol class="doc-steps">
-          <li>浏览器登录 B 站后，用开发者工具复制 Cookie 字符串；</li>
-          <li>保存到项目根目录的 <span class="inline-code">cookies.txt</span>（纯文本，一行 Cookie）；</li>
-          <li>重启程序即可生效。</li>
+          <li>打开软件，点击侧边栏用户卡片或「登录」按钮，进入登录窗口；</li>
+          <li>默认显示「二维码登录」，用 <b>哔哩哔哩 App</b> 扫码并在手机上确认；</li>
+          <li>登录成功后程序会自动把 Cookie 保存到项目根目录的 <span class="inline-code">cookies.txt</span>，重启软件后依然有效。</li>
         </ol>
+
+        <p style="margin-top:18px"><b>方式二：从浏览器手动获取 Cookie</b></p>
+        <p>二维码异常、或想沿用浏览器已登录的账号时，可按以下步骤提取（以 Chrome / Edge 为例）：</p>
+        <ol class="doc-steps">
+          <li>在浏览器中打开 <a href="https://www.bilibili.com" target="_blank" rel="noopener">bilibili.com</a> 并确认已登录（右上角显示头像）；</li>
+          <li>按 <span class="inline-code">F12</span> 打开开发者工具，切换到 <b>「网络 / Network」</b> 标签页；</li>
+          <li>按 <span class="inline-code">F5</span> 刷新页面，在左侧请求列表中点击任意一条发往 <span class="inline-code">bilibili.com</span> 的请求（如第一条 <span class="inline-code">www.bilibili.com</span>）；</li>
+          <li>在右侧 <b>「标头 / Headers」→「请求标头 / Request Headers」</b> 中找到 <span class="inline-code">Cookie:</span> 一行，复制其后面的<b>完整字符串</b>；</li>
+          <li>确认复制的内容中包含 <span class="inline-code">SESSDATA=</span> 字段——这是登录凭证的关键，缺少它则登录无效；</li>
+          <li>打开软件的「登录 → Cookie 登录」页，粘贴后点「使用 Cookie 登录」；若提示成功即已自动保存到 <span class="inline-code">cookies.txt</span>。</li>
+        </ol>
+
+        <div class="doc-callout" style="margin-top:16px">
+          <span>!</span>
+          <div>浏览器控制台的 <span class="inline-code">document.cookie</span> 无法获取 <span class="inline-code">SESSDATA</span>（它是 HttpOnly 字段），请务必按上面的 Network 请求头方式复制。也可安装 <span class="inline-code">Cookie-Editor</span> 等浏览器扩展一键导出 Netscape 格式。软件支持 <b>Netscape / 请求头 Cookie / JSON</b> 三种格式，也可直接把内容保存为项目根目录的 <span class="inline-code">cookies.txt</span> 后重启程序。</div>
+        </div>
+        <p style="margin-top:12px;color:var(--text-soft);font-size:13px">安全提示：Cookie 等同于账号登录凭证，请勿公开发布或分享给他人；账号退出登录或密码变更后需重新获取。</p>
       </div>
 
       <div class="doc-card">
