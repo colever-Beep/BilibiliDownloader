@@ -1,6 +1,5 @@
 <div align="center">
 
-<img src="docs/assets/banner.png" alt="BilibiliDownloader Banner" width="100%">
 
 # BilibiliDownloader（B 站下载器）
 
