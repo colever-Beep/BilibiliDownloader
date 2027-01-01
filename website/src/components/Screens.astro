@@ -21,8 +21,8 @@ const shots = [
 
 <section class="section">
   <div class="container">
-    <h2 class="section-title">界面预览</h2>
-    <p class="section-sub">真实软件截图，浅色 / 深色随站点主题自动切换。</p>
+    <h2 class="section-title" data-i18n="screens.title">界面预览</h2>
+    <p class="section-sub" data-i18n="screens.sub">真实软件截图，浅色 / 深色随站点主题自动切换。</p>
 
     <div class="gallery">
       {shots.map((s) => (
@@ -44,8 +44,8 @@ const shots = [
             />
           </div>
           <figcaption>
-            <h3>{s.title}</h3>
-            <p>{s.desc}</p>
+            <h3 data-i18n={s.title === '设置中心' ? 'screen.settings.title' : 'screen.update.title'}>{s.title}</h3>
+            <p data-i18n={s.title === '设置中心' ? 'screen.settings.desc' : 'screen.update.desc'}>{s.desc}</p>
           </figcaption>
         </figure>
       ))}

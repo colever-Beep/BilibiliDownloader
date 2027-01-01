@@ -29,8 +29,8 @@ const platforms = [
 ---
 <section id="download" class="section alt">
   <div class="container">
-    <h2 class="section-title">下载</h2>
-    <p class="section-sub">所有平台安装包均在 GitHub Releases 发布，开源免费。</p>
+    <h2 class="section-title" data-i18n="download.title">下载</h2>
+    <p class="section-sub" data-i18n="download.sub">所有平台安装包均在 GitHub Releases 发布，开源免费。</p>
     <div class="dl-groups">
       {platforms.map((p) => (
         <div class="winui-card dl-group">
@@ -44,7 +44,7 @@ const platforms = [
       ))}
     </div>
     <p class="dl-cta">
-      <a class="btn primary" href={releases} target="_blank" rel="noopener">前往 GitHub Releases 下载</a>
+      <a class="btn primary" href={releases} target="_blank" rel="noopener" data-i18n="download.cta">前往 GitHub Releases 下载</a>
     </p>
     <p class="note">
       首次运行会自动下载 FFmpeg（约数十 MB）；macOS 包未做 Apple 公证，首次打开请右键「打开」，

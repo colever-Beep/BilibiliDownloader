@@ -6,18 +6,18 @@ const year = new Date().getFullYear();
   <div class="container footer-inner">
     <p class="brand-line"><strong>BilibiliDownloader</strong></p>
     <p class="links">
-      <a href={base + '/docs'}>使用文档</a>
-      <a href={base + '/lite'}>精简版</a>
-      <a href={base + '/docs/faq'}>常见问题</a>
-      <a href={base + '/docs/changelog'}>更新日志</a>
+      <a href={base + '/docs'} data-i18n="footer.docs">使用文档</a>
+      <a href={base + '/lite'} data-i18n="footer.lite">精简版</a>
+      <a href={base + '/docs/faq'} data-i18n="footer.faq">常见问题</a>
+      <a href={base + '/docs/changelog'} data-i18n="footer.changelog">更新日志</a>
       <a href="https://github.com/colever-Beep/BilibiliDownloader" target="_blank" rel="noopener">GitHub</a>
-      <a href="https://github.com/colever-Beep/BilibiliDownloader/releases" target="_blank" rel="noopener">下载</a>
+      <a href="https://github.com/colever-Beep/BilibiliDownloader/releases" target="_blank" rel="noopener" data-i18n="footer.download">下载</a>
     </p>
     <p class="muted">
       基于 <a href="https://github.com/ScottSloan/Bili23-Downloader" target="_blank" rel="noopener">Bili23-Downloader</a>
-      （GPL-3.0）衍生开发 · 仅供学习研究使用
+      （GPL-3.0）<span data-i18n="footer.derived">衍生开发 · 仅供学习研究使用</span>
     </p>
-    <p class="copy">© {year} colever-Beep · 以 GPL-3.0 许可证发布</p>
+    <p class="copy">© {year} colever-Beep · <span data-i18n="footer.license">以 GPL-3.0 许可证发布</span></p>
   </div>
 </footer>
 

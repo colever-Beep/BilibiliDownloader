@@ -2,12 +2,12 @@
 const { active = '' } = Astro.props;
 const base = import.meta.env.BASE_URL;
 const links = [
-  { href: base, label: '首页' },
-  { href: base + '/docs', label: '使用文档' },
-  { href: base + '/lite', label: '精简版' },
-  { href: base + '/docs/faq', label: '常见问题' },
-  { href: base + '/docs/changelog', label: '更新日志' },
-  { href: 'https://github.com/colever-Beep/BilibiliDownloader/releases', label: '下载', external: true },
+  { href: base, label: '首页', i18n: 'nav.home', key: 'home' },
+  { href: base + '/docs', label: '使用文档', i18n: 'nav.docs', key: 'docs' },
+  { href: base + '/lite', label: '精简版', i18n: 'nav.lite', key: 'lite' },
+  { href: base + '/docs/faq', label: '常见问题', i18n: 'nav.faq', key: 'faq' },
+  { href: base + '/docs/changelog', label: '更新日志', i18n: 'nav.changelog', key: 'changelog' },
+  { href: 'https://github.com/colever-Beep/BilibiliDownloader/releases', label: '下载', i18n: 'nav.download', key: 'download', external: true },
 ];
 ---
 <header class="nav">
@@ -18,14 +18,21 @@ const links = [
     <nav class="nav-links">
       {links.map((l) => (
         l.external
-          ? <a class="nav-cta" href={l.href} target="_blank" rel="noopener">{l.label}</a>
+          ? <a class="nav-cta" href={l.href} target="_blank" rel="noopener" data-i18n={l.i18n}>{l.label}</a>
           : <a
               href={l.href}
-              class:list={['nav-link', { active: active === l.label }]}
+              class:list={['nav-link', { active: active === l.key }]}
+              data-i18n={l.i18n}
             >{l.label}</a>
       ))}
+      <select id="locale-select" class="locale-select" aria-label="选择语言" title="选择语言">
+        <option value="zh-CN">简体中文</option>
+        <option value="zh-TW">繁體中文</option>
+        <option value="en">English</option>
+        <option value="ja">日本語</option>
+      </select>
       {/* WinUI 风格主题切换开关（ToggleSwitch） */}
-      <div class="winui-switch" title="切换深色 / 浅色主题">
+      <div class="winui-switch" title="切换深色 / 浅色主题" data-i18n-title="nav.theme">
         <span class="switch-label">深色</span>
         <button id="theme-switch" class="switch" type="button" role="switch"
                 aria-checked="false" aria-label="切换深色模式">
@@ -50,6 +57,11 @@ const links = [
   .brand:hover { text-decoration: none; }
   .logo { width: 28px; height: 28px; border-radius: 6px; object-fit: contain; }
   .nav-links { display: flex; align-items: center; gap: 2px; flex-wrap: wrap; }
+  .locale-select {
+    height: 34px; margin-left: 6px; padding: 0 28px 0 10px;
+    border: 1px solid var(--border); border-radius: 8px;
+    background: var(--card); color: var(--text-soft); font-size: 13px;
+  }
   /* WinUI 导航药丸悬停 */
   .nav-link { padding: 8px 14px; border-radius: 8px; color: var(--text-soft); font-size: 15px; white-space: nowrap; transition: background .12s ease, color .12s ease; }
   .nav-link:hover { background: var(--bg-soft); color: var(--text); text-decoration: none; }

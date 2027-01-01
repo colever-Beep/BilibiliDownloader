@@ -19,16 +19,16 @@ const trimmed = [
   { name: '更大窗口', desc: '缩小默认窗口尺寸，占用桌面空间更少。' },
 ];
 ---
-<BaseLayout title="精简版 — BilibiliDownloader" active="精简版">
+<BaseLayout title="精简版 — BilibiliDownloader" active="lite">
   <section class="hero slim-hero">
     <div class="container hero-inner">
-      <span class="badge">轻量 · 专注 · 开箱即下</span>
-      <h1>BilibiliDownloader 精简版</h1>
-      <p class="sub">面向「粘贴链接 → 立即下载」的用户：砍掉进阶入口，保留核心能力，更轻、更快、更省心。</p>
+      <span class="badge" data-i18n="lite.badge">轻量 · 专注 · 开箱即下</span>
+      <h1 data-i18n="lite.hero">BilibiliDownloader 精简版</h1>
+      <p class="sub" data-i18n="lite.sub">面向「粘贴链接 → 立即下载」的用户：砍掉进阶入口，保留核心能力，更轻、更快、更省心。</p>
       <div class="hero-panel">
         <div class="cta">
-          <a class="btn primary lg" href={releases} target="_blank" rel="noopener">下载精简版</a>
-          <a class="btn ghost lg" href={slimBranch} target="_blank" rel="noopener">查看源码（slim 分支）</a>
+          <a class="btn primary lg" href={releases} target="_blank" rel="noopener" data-i18n="lite.download">下载精简版</a>
+          <a class="btn ghost lg" href={slimBranch} target="_blank" rel="noopener" data-i18n="lite.source">查看源码（slim 分支）</a>
         </div>
         <p class="platforms-text">Windows · macOS · Linux 全平台</p>
       </div>
@@ -37,8 +37,8 @@ const trimmed = [
 
   <section class="section">
     <div class="container">
-      <h2 class="section-title">保留的核心能力</h2>
-      <p class="section-sub">精简，但不缩水 —— 下载该有的都在。</p>
+      <h2 class="section-title" data-i18n="lite.keep">保留的核心能力</h2>
+      <p class="section-sub" data-i18n="lite.keepSub">精简，但不缩水 —— 下载该有的都在。</p>
       <div class="card-grid">
         {keep.map((k) => (
           <div class="winui-card">
@@ -52,8 +52,8 @@ const trimmed = [
 
   <section class="section alt">
     <div class="container">
-      <h2 class="section-title">相比完整版，少了什么</h2>
-      <p class="section-sub">把不常用的进阶入口移走，让主界面更清爽。</p>
+      <h2 class="section-title" data-i18n="lite.trimmed">相比完整版，少了什么</h2>
+      <p class="section-sub" data-i18n="lite.trimmedSub">把不常用的进阶入口移走，让主界面更清爽。</p>
       <div class="card-grid">
         {trimmed.map((t) => (
           <div class="winui-card trimmed">

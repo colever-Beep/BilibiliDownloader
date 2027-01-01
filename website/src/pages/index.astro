@@ -58,14 +58,14 @@ const stats = [
 
   <section class="section">
     <div class="container">
-      <h2 class="section-title">功能特性</h2>
-      <p class="section-sub">一个工具，覆盖 B 站绝大多数内容类型的解析与下载。</p>
+      <h2 class="section-title" data-i18n="index.features">功能特性</h2>
+      <p class="section-sub" data-i18n="index.featuresSub">一个工具，覆盖 B 站绝大多数内容类型的解析与下载。</p>
       <div class="feature-grid">
         {features.map((f) => (
           <div class="feature-card">
             <span class="feature-icon" set:html={f.icon} />
-            <h3>{f.title}</h3>
-            <p>{f.desc}</p>
+            <h3 data-i18n={['feature.parse.title','feature.batch.title','feature.live.title','feature.sort.title','feature.theme.title','feature.i18n.title'][features.indexOf(f)]}>{f.title}</h3>
+            <p data-i18n={['feature.parse.desc','feature.batch.desc','feature.live.desc','feature.sort.desc','feature.theme.desc','feature.i18n.desc'][features.indexOf(f)]}>{f.desc}</p>
           </div>
         ))}
       </div>
@@ -81,8 +81,8 @@ const stats = [
 
   <section class="section alt">
     <div class="container">
-      <h2 class="section-title">为什么选择我们</h2>
-      <p class="section-sub">开源、跨平台、无广告，专注把「下载」这件事做好。</p>
+      <h2 class="section-title" data-i18n="index.why">为什么选择我们</h2>
+      <p class="section-sub" data-i18n="index.whySub">开源、跨平台、无广告，专注把「下载」这件事做好。</p>
       <div class="stats">
         {stats.map((s) => (
           <div class="stat"><b>{s.num}</b><span>{s.label}</span></div>

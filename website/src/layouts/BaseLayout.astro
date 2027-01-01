@@ -48,5 +48,9 @@ const description = 'BilibiliDownloader — 开源 B 站内容下载器，支持
       {prose ? <div class="container"><div class:list={['prose', pageClass]}><slot /></div></div> : <slot />}
     </main>
     <Footer />
+    <script>
+      import { initI18n } from '../i18n';
+      initI18n();
+    </script>
   </body>
 </html>
